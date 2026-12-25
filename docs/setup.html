@@ -8,13 +8,14 @@
 body { font: 16px/1.8 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1c2733; max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; }
 h1 { font-size: 26px; line-height: 1.4; } h2 { font-size: 19px; margin-top: 40px; }
 code { background: #f3f5f7; padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
-label { display: block; } input { font: inherit; padding: 7px 10px; border: 1px solid #8a96a3; border-radius: 5px; width: 100%; max-width: 380px; box-sizing: border-box; }
+label { display: block; margin-top: 14px; } input { font: inherit; padding: 7px 10px; border: 1px solid #8a96a3; border-radius: 5px; width: 100%; max-width: 380px; box-sizing: border-box; }
 button { font: inherit; font-weight: bold; background: #14548c; color: #fff; border: 0; border-radius: 5px; padding: 9px 20px; margin-top: 12px; cursor: pointer; }
 button:disabled { background: #e3e7eb; color: #5d6873; cursor: not-allowed; }
 .error { color: #8a3b00; font-weight: bold; }
 li { margin: 6px 0; }
 pre { background: #f3f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 14px; }
 </style>
+<script src="core.js"></script>
 <script src="manifest-template.js"></script>
 </head>
 <body>
@@ -26,6 +27,10 @@ pre { background: #f3f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; 
 <p id="err" class="error" hidden>https:// で始まる配信場所に置いてから開いてください。このままでは登録用ファイルを作れません。</p>
 <label for="provider">提供者名(Outlookの登録画面に表示されます)</label>
 <input id="provider" value="情報担当">
+<label for="domains">全職員に共通のドメイン(任意)</label>
+<input id="domains" placeholder="town.example.lg.jp, *.pref.example.lg.jp" autocomplete="off" spellcheck="false">
+<p>入れたドメイン宛ての宛先は、全職員の画面で最初からチェックが付きます。複数あるときはカンマで区切ります。値はmanifest.xmlだけに書かれ、このサイトには保存されません。ただし、アドインを開くときのURLの一部として配信場所に送られます。</p>
+<p id="domain-err" class="error" role="alert"></p>
 <div><button id="make" type="button">manifest.xml をダウンロード</button></div>
 
 <h2>2. 自分のOutlookで試す</h2>
@@ -57,8 +62,9 @@ New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled `
 <h2>5. 確認中の編集を防ぐ(任意・管理者)</h2>
 <p>チェック画面が出ている間のメールの編集と、アドインが動かないままの送信を防ぐには、対象者のメールボックス ポリシーで <code>OnSendAddinsEnabled</code> を有効にします。手順は<a href="https://learn.microsoft.com/office/dev/add-ins/outlook/outlook-on-send-addins">Microsoftの資料</a>にあります。有効にしなくても、確認中に内容が変わったときは送信せずに再確認を求めます。</p>
 
-<h2>6. 全員共通のドメインを決める(任意)</h2>
-<p>配信場所の <code>config.js</code> にある <code>commonDomains</code> に書くと、全職員の画面で最初からチェックが付きます。添付忘れの警告に使う言葉も同じファイルで変えられます。</p>
+<h2>6. 全職員に共通のドメインを変える(管理者)</h2>
+<p>手順1で、使うドメインをすべて入れてmanifest.xmlを作り直し、統合アプリの「送信前チェック」を更新します。職員に反映されるまで時間がかかることがあります。個人で追加した場合は、削除してから入れ直します。</p>
+<p>添付忘れの警告に使う言葉は、配信場所の <code>config.js</code> で変えられます。</p>
 
 <h2>知っておくこと</h2>
 <ul>
@@ -77,8 +83,15 @@ New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled `
   document.getElementById("make").disabled = !ok;
   document.getElementById("make").addEventListener("click", function () {
     var name = document.getElementById("provider").value.trim() || "情報担当";
+    var d = SendCheckCore.parseDomains(document.getElementById("domains").value);
+    document.getElementById("domain-err").textContent = d.bad.length ? "ドメインとして読み取れません: " + d.bad.join("、") : "";
+    if (d.bad.length) return;
+    // 作り直すたびに新しい版と分かるよう、日時から版番号を付ける
+    var now = new Date();
+    var days = Math.floor((now - new Date(2026, 0, 1)) / 86400000);
+    var version = "1.2." + days + "." + (now.getHours() * 60 + now.getMinutes());
     var a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([buildManifest(base, name)], { type: "application/xml" }));
+    a.href = URL.createObjectURL(new Blob([buildManifest(base, name, d.ok, version)], { type: "application/xml" }));
     a.download = "manifest.xml";
     a.click();
   });

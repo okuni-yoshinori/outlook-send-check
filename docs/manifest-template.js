@@ -7,13 +7,15 @@
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
   }
-  return function buildManifest(baseUrl, provider) {
+  return function buildManifest(baseUrl, provider, domains, version) {
     var u = esc(baseUrl.replace(/\/+$/, ""));
     var domain = esc(new URL(baseUrl).origin);
+    // 全員共通のドメイン。アドインが開くURLに付けておき、commands.js と settings.html が読み取る
+    var q = domains && domains.length ? "?domains=" + domains.map(encodeURIComponent).join(",") : "";
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="MailApp">
   <Id>219dbe82-7b38-44c5-a34b-409a99734605</Id>
-  <Version>1.1.1.0</Version>
+  <Version>${version || "1.2.0.0"}</Version>
   <ProviderName>${esc(provider)}</ProviderName>
   <DefaultLocale>ja-JP</DefaultLocale>
   <DisplayName DefaultValue="送信前チェック"/>
@@ -35,13 +37,13 @@
   <FormSettings>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
-        <SourceLocation DefaultValue="${u}/settings.html"/>
+        <SourceLocation DefaultValue="${u}/settings.html${q}"/>
         <RequestedHeight>250</RequestedHeight>
       </DesktopSettings>
     </Form>
     <Form xsi:type="ItemEdit">
       <DesktopSettings>
-        <SourceLocation DefaultValue="${u}/settings.html"/>
+        <SourceLocation DefaultValue="${u}/settings.html${q}"/>
       </DesktopSettings>
     </Form>
   </FormSettings>
@@ -119,8 +121,8 @@
           <bt:Image id="Icon.80" DefaultValue="${u}/assets/icon-80.png"/>
         </bt:Images>
         <bt:Urls>
-          <bt:Url id="Commands.Url" DefaultValue="${u}/commands.html"/>
-          <bt:Url id="Settings.Url" DefaultValue="${u}/settings.html"/>
+          <bt:Url id="Commands.Url" DefaultValue="${u}/commands.html${q}"/>
+          <bt:Url id="Settings.Url" DefaultValue="${u}/settings.html${q}"/>
         </bt:Urls>
         <bt:ShortStrings>
           <bt:String id="Group.Label" DefaultValue="送信前チェック"/>

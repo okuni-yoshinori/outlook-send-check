@@ -4,10 +4,10 @@ const { chromium } = require("playwright");
 let b;
 test.before(async () => { b = await chromium.launch(); });
 test.after(() => b.close());
-async function open(size) {
+async function open(size, query) {
   const p = await b.newPage({ viewport: size || { width: 1200, height: 800 } });
   p.errors = []; p.on("pageerror", e => p.errors.push(e.message)); p.setDefaultTimeout(5000);
-  await p.goto("file://" + path.join(__dirname, "../demo.html"));
+  await p.goto("file://" + path.join(__dirname, "../demo.html") + (query || ""));
   return p;
 }
 async function press(p) { await p.click("#outlook-send"); await p.waitForSelector("#recipients section"); }
@@ -78,4 +78,37 @@ test("宛先がないと送信できない・HTMLは文字として表示する�
   await p.fill("#f-cc", "<img src=x onerror=window.hacked=1> <a@b.example>"); await press(p);
   assert.equal(await p.textContent("#m-subject"), "<b>x</b>"); assert.equal(await p.evaluate(() => window.hacked), undefined);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector("#pane main").scrollWidth <= innerWidth));
+});
+
+test("manifestのURLに書いた共通ドメインが、チェック画面で最初からチェック済みになる", async () => {
+  const p = await open(null, "?domains=aozora.example.com,*.pref.example.lg.jp&_host_Info=Outlook$Web"); await press(p);
+  assert.ok(await p.locator("#recipients .check", { hasText: "aozora" }).locator("input").isChecked());
+  assert.match(await p.textContent("#remaining"), /あと1件/);
+});
+// 配信場所を模して、実際のページを開く
+async function site(url) {
+  const fs = require("fs"), p = await b.newPage(); p.setDefaultTimeout(5000);
+  await p.route("**/*", r => {
+    const u = new URL(r.request().url());
+    if (u.hostname === "appsforoffice.microsoft.com") return r.fulfill({ contentType: "text/javascript", body: `
+      window.Office = { AsyncResultStatus: { Succeeded: "s" }, onReady: f => document.readyState === "loading" ? addEventListener("DOMContentLoaded", f) : f(),
+        context: { roamingSettings: { d: { registeredDomains: ["own.example.jp"] }, get(k) { return this.d[k]; }, set(k, v) { this.d[k] = v; }, saveAsync(c) { c({ status: "s" }); } } } };` });
+    return r.fulfill({ path: path.join(__dirname, "../docs", u.pathname.replace("/app/", "")) });
+  });
+  await p.goto("https://h.example/app/" + url);
+  return p;
+}
+test("導入ページで入れたドメインがmanifestに入り、誤りは作成前に止まる", async () => {
+  const p = await site("setup.html"), fs = require("fs");
+  await p.fill("#domains", "town"); await p.click("#make"); assert.match(await p.textContent("#domain-err"), /読み取れません: town/);
+  await p.fill("#domains", "Town.example.lg.jp、*.pref.example.lg.jp");
+  const [d] = await Promise.all([p.waitForEvent("download"), p.click("#make")]);
+  const x = fs.readFileSync(await d.path(), "utf8");
+  assert.equal((x.match(/\/(commands|settings)\.html\?domains=town\.example\.lg\.jp,\*\.pref\.example\.lg\.jp"/g) || []).length, 4);
+  assert.match(x, /<Version>1\.2\.\d+\.\d+</);
+});
+test("設定画面は、共通ドメインを消せない形で表示する", async () => {
+  let p = await site("settings.html?domains=town.example.lg.jp");
+  assert.deepEqual(await p.$$eval(".domains li", l => l.map(x => x.textContent)), ["town.example.lg.jp全員共通", "own.example.jp削除"]);
+  p = await site("settings.html"); assert.equal(await p.locator(".domains li").count(), 1);
 });

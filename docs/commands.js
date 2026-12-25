@@ -30,6 +30,12 @@ function onItemSend(event) {
     }
   }
 
+  // 全員共通のドメイン。config.js のほか、manifest.xml のURL(?domains=…)でも指定できる
+  function commonDomains() {
+    var fromManifest = new URLSearchParams(location.search).get("domains") || "";
+    return core.parseDomains((config.commonDomains || []).concat(fromManifest).join("\n")).ok;
+  }
+
   function ownDomains() {
     var v = ctx.roamingSettings.get(SEND_CHECK_SETTING_KEY);
     return Array.isArray(v) ? v : [];
@@ -68,7 +74,7 @@ function onItemSend(event) {
       mention: m.attachments.length ? null : core.findAttachmentMention(m.subject, m.body, config.attachmentWords),
       body: m.body.slice(0, 50000),
       bodyCut: m.body.length > 50000,
-      domains: core.parseDomains((config.commonDomains || []).join("\n")).ok.concat(ownDomains())
+      domains: commonDomains().concat(ownDomains())
     });
   }
 

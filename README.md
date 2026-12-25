@@ -21,4 +21,4 @@
 
 `main` の `docs/` を更新すると、数分で配信場所に反映されます。
 別の場所に移すときは、`docs/` の中身を置き、そこで `setup.html` を開いてmanifest.xmlを作り直してください。
-マニフェストの内容を変えたときは、`manifest-template.js` の `Version` を上げて登録し直します。
+全職員に共通のドメインは、`setup.html` で入力すると manifest.xml のURL(`?domains=…`)に入ります。リポジトリには載せません。
