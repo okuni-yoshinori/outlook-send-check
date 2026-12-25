@@ -60,21 +60,64 @@
     return lines.slice(0, end).filter(function (l) { return !/^\s*[>＞]/.test(l); }).join("\n");
   }
 
-  // 添付に触れている一文を返す。なければ null。
-  function findAttachmentMention(subject, body, words) {
-    var text = String(subject || "") + "\n" + ownText(body);
-    var parts = text.split(/[\n。]/);
+  function nfkc(s) { return String(s || "").normalize("NFKC"); }
+  function clip(s) { s = s.trim(); return s.length > 60 ? s.slice(0, 60) + "…" : s; }
+
+  // 「送ります」など、このメールで渡すことを表す言い方。相手への依頼(お送りください、お送りいただけますか)は含めない
+  var SEND = "(?:お送り|送付|送信|提出|共有|返送|転送|お届け|お渡し)を?(?:いた(?!だ)|致|しま|させ|申し)|送ります|送らせ|(?:お送り|送付)の(?:件|ご案内)";
+  var LOOK = "ご?査収|ご(?:確認|覧|参照|一読)(?:を|の(?:ほど|程))?、?(?:よろしく|宜しく)?(?:お?願|くだ|下さ|いただ|頂)|確認を?(?:お願|くだ|下さ)";
+  // あとで送る・紙で渡すという文と、すでに受け渡し済みの資料の話は対象外
+  var LATER = /後日|後ほど|のちほど|別途|別便|郵送|郵便|持参|手渡|fax|ファックス/i;
+  var PAST = /(?:送り|送付|送信|共有|提出|配布|お渡し|添付)(?:いた|致)?し?た|(?:いただ|頂)いた|(?:先日|先ほど|先程|以前).*(?:した|ました)/;
+
+  // 「資料」+「お送りします」のように、書類を表す言葉と渡す言葉がそろった文を返す
+  function findSendPhrase(text, docWords) {
+    var words = (docWords || []).filter(Boolean).map(function (w) { return nfkc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
+    if (!words.length) return null;
+    var re = new RegExp("(?:" + words.join("|") + "|[一-龠]{2}書)([^。]{0,20}?)(" + SEND + "|(" + LOOK + "))", "i");
+    // 文の途中の改行はつなげて見る。空行と箇条書きでは区切る
+    var parts = nfkc(text).split(/[。!?]|\n\s*\n|\n(?=\s*[・●○■□◆◇※*-])/);
     for (var i = 0; i < parts.length; i++) {
-      var low = parts[i].normalize("NFKC").toLowerCase();
-      var hit = (words || []).some(function (w) {
-        return w && low.indexOf(String(w).normalize("NFKC").toLowerCase()) >= 0;
-      });
-      if (hit) {
-        var s = parts[i].trim();
-        return s.length > 60 ? s.slice(0, 60) + "…" : s;
-      }
+      var s = parts[i].replace(/[ \t]*\n[ \t]*/g, "");
+      var m = re.exec(s.replace(/(?:パス|キー)ワード|password|keyword/gi, function (w) { return "〓".repeat(w.length); }));
+      if (!m) continue;
+      var before = s.slice(Math.max(0, m.index - 20), m.index);
+      if (LATER.test(before + m[0])) continue;
+      if (m[3] && PAST.test(before + m[0])) continue;
+      var from = s.length > 60 ? Math.max(0, m.index - 20) : 0;
+      return (from ? "…" : "") + clip(s.slice(from));
     }
     return null;
+  }
+
+  // 本文と件名に書かれたファイル名のうち、添付にないものを返す
+  function findMissingFiles(subject, body, names) {
+    function key(n) { return nfkc(n).toLowerCase().replace(/\s|\(\d+\)(?=\.)/g, ""); }
+    // リンク付きのファイル名(OneDriveの共有など)とURLは除く
+    var text = nfkc(subject + "\n" + ownText(body)).replace(/[^\s]*\s?<https?:[^>]*>/gi, " ").replace(/https?:\S+/gi, " ");
+    var re = /([^\s<>"'「」『』【】\[\]、。,:;\/\\|?*]+\.(?:xls[xmb]?|csv|doc[xm]?|ppt[xm]?|pdf|zip|jtdc?|jpe?g|png|tiff?|txt))(?![a-z0-9.@])/gi;
+    var have = names.map(key), out = [], m;
+    while ((m = re.exec(text))) {
+      if (/^.{0,12}(?:受け取|受領|拝受|拝見|確認(?:いた|致)?しま|ありがとう)/.test(text.slice(re.lastIndex))) continue;
+      var name = m[1].indexOf(")") < 0 ? m[1].replace(/^.*\(/, "") : m[1].replace(/^\((?=[^)]*$)/, "");
+      var k = key(name);
+      if (!have.some(function (h) { return h === k || k.endsWith(h) || h.endsWith(k); }) && out.indexOf(name) < 0) out.push(name);
+    }
+    return out;
+  }
+
+  // 添付がないメールで、添付に触れている一文を返す。なければ null。
+  function findAttachmentMention(subject, body, words, docWords) {
+    var text = String(subject || "") + "\n\n" + ownText(body);
+    var parts = text.split(/[\n。]/);
+    for (var i = 0; i < parts.length; i++) {
+      var low = nfkc(parts[i]).toLowerCase();
+      var hit = (words || []).some(function (w) { return w && low.indexOf(nfkc(w).toLowerCase()) >= 0; });
+      if (hit) return clip(parts[i]);
+    }
+    // クラウドの共有リンクで渡しているメールは、ここから先は見ない
+    if (/https?:\/\/[^\s>]*(?:sharepoint\.com|onedrive\.|1drv\.ms|drive\.google\.com|box\.com|dropbox\.com)/i.test(text)) return null;
+    return findSendPhrase(text, docWords) || findMissingFiles(subject || "", body, [])[0] || null;
   }
 
   // ---- メールの読み取り ----
@@ -154,7 +197,7 @@
   return {
     normalizeDomain: normalizeDomain, parseDomains: parseDomains,
     domainOf: domainOf, isRegistered: isRegistered, ownText: ownText,
-    findAttachmentMention: findAttachmentMention, call: call, readMail: readMail,
+    findAttachmentMention: findAttachmentMention, findMissingFiles: findMissingFiles, call: call, readMail: readMail,
     fingerprint: fingerprint, changedParts: changedParts, formatSize: formatSize
   };
 });

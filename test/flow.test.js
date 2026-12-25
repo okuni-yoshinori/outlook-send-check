@@ -112,3 +112,18 @@ test("設定画面は、共通ドメインを消せない形で表示する", as
   assert.deepEqual(await p.$$eval(".domains li", l => l.map(x => x.textContent)), ["town.example.lg.jp全員共通", "own.example.jp削除"]);
   p = await site("settings.html"); assert.equal(await p.locator(".domains li").count(), 1);
 });
+
+test("一部のファイルだけ添付し忘れたら警告する", async () => {
+  const p = await open(); await p.check("#f-att1"); await p.fill("#f-body", "打合せ資料.pdf と 住民名簿.xlsx です"); await press(p);
+  assert.match(await p.textContent("#warnings"), /添付にありません: 住民名簿\.xlsx/); assert.ok(await p.isDisabled("#send"));
+});
+test("メールの読み取りは画面の準備を待たずに始め、開くまでの時間を記録する", async () => {
+  const p = await open(); await p.evaluate(() => { Demo.delay(300); window.t0 = performance.now(); }); await press(p);
+  const t = await p.evaluate(() => JSON.parse(localStorage.getItem("sendCheckTimes")));
+  assert.ok(t.mail < t.page && t.total - t.page < 150, JSON.stringify(t));
+  assert.deepEqual(Object.keys(t).sort(), ["frame", "load", "mail", "page", "total"]);
+});
+test("先読みが失敗しても、読み直して開く", async () => {
+  const p = await open(); await p.evaluate(() => { Demo.delay(200); Demo.failBody(true); }); await p.click("#outlook-send");
+  await p.waitForTimeout(250); await p.evaluate(() => Demo.failBody(false)); await p.waitForSelector("#recipients section");
+});

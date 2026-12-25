@@ -8,6 +8,8 @@ function onItemSend(event) {
   var ctx = Office.context;
   var item = ctx.mailbox.item;
   var dialog = null, shown = null, finished = false;
+  // 開くまでにかかった時間。設定画面に出す(メールの内容は含めない)
+  var pressed = performance.now(), times = { load: pressed };
 
   // 会議の招待と、OutlookOkanが動くclassic Outlookは対象外
   var classic = ctx.mailbox.diagnostics.hostName === "Outlook" && ctx.platform === Office.PlatformType.PC;
@@ -71,7 +73,8 @@ function onItemSend(event) {
       mailType: r.type,
       from: m.from, to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject,
       attachments: m.attachments.map(function (a) { return { name: a.name, size: a.size, attachmentType: a.attachmentType }; }),
-      mention: m.attachments.length ? null : core.findAttachmentMention(m.subject, m.body, config.attachmentWords),
+      mention: m.attachments.length ? null : core.findAttachmentMention(m.subject, m.body, config.attachmentWords, config.documentWords),
+      missingFiles: m.attachments.length ? core.findMissingFiles(m.subject, m.body, m.attachments.map(function (a) { return a.name; })) : [],
       body: m.body.slice(0, 50000),
       bodyCut: m.body.length > 50000,
       domains: commonDomains().concat(ownDomains())
@@ -87,7 +90,9 @@ function onItemSend(event) {
     var msg;
     try { msg = JSON.parse(arg.message); } catch (e) { return; }
     if (msg.type === "ready") {
-      read().then(function (r) { postMail(r, null); }).catch(failedToRead);
+      times.page = performance.now() - pressed;
+      // 先に読んでおいた内容を使う。失敗していたら、もう一度だけ読む
+      first.catch(read).then(function (r) { postMail(r, null); saveTimes(); }).catch(failedToRead);
     } else if (msg.type === "send") {
       // 確認中にメールが変わっていたら、送らずにもう一度見てもらう
       read().then(function (r) {
@@ -100,8 +105,13 @@ function onItemSend(event) {
     }
   }
 
+  function saveTimes() {
+    times.total = performance.now() - pressed;
+    try { localStorage.setItem("sendCheckTimes", JSON.stringify(times)); } catch (e) { /* 記録できなくても送信には影響しない */ }
+  }
+
   function open(retry) {
-    var url = new URL("check.html", location.href).href;
+    var url = new URL("check.html?v=5", location.href).href;
     ctx.ui.displayDialogAsync(url, { height: 85, width: 60, displayInIframe: true }, function (r) {
       if (r.status !== Office.AsyncResultStatus.Succeeded) {
         console.error(r.error);
@@ -110,6 +120,7 @@ function onItemSend(event) {
         return;
       }
       dialog = r.value;
+      times.frame = performance.now() - pressed;
       dialog.addEventHandler(Office.EventType.DialogMessageReceived, onMessage);
       // 右上の×で閉じたときもキャンセルとして扱う
       dialog.addEventHandler(Office.EventType.DialogEventReceived, function () { dialog = null; finish(false); });
@@ -117,5 +128,8 @@ function onItemSend(event) {
   }
 
   if (!core || !config) { finish(false, "M-Amaを読み込めず、送信を止めました。もう一度「送信」を押してください。"); return; }
+  // メールの読み取りと画面の準備を同時に進める。送信前にもう一度読んで照合するので、古い内容のまま送ることはない
+  var first = read();
+  first.then(function () { times.mail = performance.now() - pressed; }, function () {});
   open(true);
 }

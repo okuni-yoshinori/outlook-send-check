@@ -120,6 +120,12 @@ Office.onReady(function () {
       p.append(el("q", null, mail.mention), " と書かれていますが、ファイルが添付されていません。");
       root.append(warning("添付を忘れていませんか", p, "noatt|" + mail.mention, "添付なしで問題ありません"));
     }
+    var missing = mail.missingFiles || [];
+    if (missing.length) {
+      root.append(warning("添付されていないファイルがあります",
+        el("p", null, "本文か件名に書かれていますが、添付にありません: " + missing.join("、")),
+        "missing|" + missing.join("|"), "このままで問題ありません"));
+    }
     ["to", "cc", "bcc"].forEach(function (f) {
       if (mail[f].length >= RECIPIENT_LIMIT) {
         var F = f.toUpperCase();

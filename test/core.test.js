@@ -22,6 +22,25 @@ test("添付忘れの検出", () => {
   assert.ok(c.findAttachmentMention("", "Please see ATTACHED", W));
   assert.equal(c.findAttachmentMention("会議", "明日お願いします", W), null);
 });
+const cfg = new Function(require("fs").readFileSync(__dirname + "/../docs/config.js", "utf8") + ";return SEND_CHECK_CONFIG")();
+const D = b => c.findAttachmentMention("", b, cfg.attachmentWords, cfg.documentWords);
+test("添付という言葉がなくても、書類を渡す文を拾う", () => {
+  for (const b of ["会議の資料をお送りします", "Excelを送付いたします。", "エクセルファイルを送ります", "先日の会議の資料をお送りします", "申請書を提出します", "作成した資料をお送りします",
+    "ご依頼いただいた資料をお送りいたします", "資料をご確認ください", "議事録（案）を共有しますので、ご覧ください", "見積書をご査収ください", "打合せの資料を\r\nお送りします", "名簿の確認をお願いします", "計画書.docx を直しました"])
+    assert.ok(D(b), b);
+});
+test("書類の言葉だけ・依頼・あとで送る・受け取り済みでは警告しない", () => {
+  for (const b of ["資料は明日の会議で配ります", "Excelで作成してください", "資料をお送りください", "資料をお送りいただけますか", "資料をお送りいただきありがとうございます", "書類は後日お送りします", "申請書は別途郵送いたします",
+    "先ほどお送りした資料をご確認ください", "パスワードをお送りします", "資料.pdfを受け取りました", "資料を共有します\nhttps://x.sharepoint.com/a", "承知しました。\n> 資料をお送りします", "明日の件、ご確認ください"])
+    assert.equal(D(b), null, b);
+});
+test("本文のファイル名と添付を照合する", () => {
+  const f = (b, n) => c.findMissingFiles("", b, n);
+  assert.deepEqual(f("計画書.docx と、名簿.xlsx をお送りします", ["計画書.docx"]), ["名簿.xlsx"]);
+  assert.deepEqual(f("本日の計画書.docxと（名簿.xlsx）", ["計画書.docx", "名簿 (1).xlsx"]), []);
+  assert.deepEqual(f("計画書(案).DOCX", ["計画書（案）.docx"]), []);
+  assert.deepEqual(f("https://a.jp/x.pdf 資料.pdf<https://b.jp/s>", ["y.pdf"]), []);
+});
 test("引用された過去のメールは見ない", () => {
   assert.equal(c.findAttachmentMention("Re: 件", "承知しました。\n\n差出人: 山田\n送信日時: 2026年\n宛先: 私\n件名: 件\n\n資料を添付します", W), null);
   assert.equal(c.findAttachmentMention("Re: 件", "了解\n-----Original Message-----\n添付します", W), null);
