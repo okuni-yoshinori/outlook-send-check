@@ -9,9 +9,12 @@
 
 ## 資料
 
-- [画面構成と機能一覧](documents/screens-and-features.md)
+- [画面一覧](documents/screens.md)
+- [機能一覧と処理フロー](documents/features.md)
+- [エラー処理](documents/errors.md)
 - [導入・利用マニュアル(PowerPoint)](documents/manual.pptx)
 - [アドインの仕組みと通信](documents/architecture.md)
+- [配置場所の検討資料(PowerPoint)](documents/hosting.pptx)
 - [GitHubの資材](documents/repository.md)
 
 ## ファイル

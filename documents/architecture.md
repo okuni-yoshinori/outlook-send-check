@@ -9,38 +9,78 @@
 
 ## 2. 登場するもの
 
+### 何がどこにあるか
+
+| 記号 | もの | 場所 | 役割 |
+|---|---|---|---|
+| A | 導入ページ | GitHub Pages | manifest.xml を作るページ。`setup.html` |
+| B | manifest.xml | 管理者が保管し、Outlookに登録 | アドインの名前、ボタン、開くURL、求める権限を書いた登録用ファイル。プログラムは入っていない |
+| C | アドイン本体 | GitHub Pages | チェック画面などのプログラム。`docs/` のファイルをそのまま配る |
+| D | office.js | Microsoftの配信サーバー | アドインがOutlookとやり取りするための、Microsoftの共通部品 |
+| E | Outlook | 職員のパソコン | メールを作る場所。アドインもこの中で動く |
+| F | Exchange Online | Microsoft 365 | 職員のメールボックス。個人で登録したドメインもここに保存される |
+
+### 図の見方
+
+**①から順に、番号どおりに見てください。** 矢印は、データが動く向きです。①〜③は導入するときに1回だけ、④〜⑨は送信のたびに、⑩〜⑪は設定を変えるときに起きます。
+
+### 図1 導入するとき(1回だけ)
+
 ```mermaid
-flowchart TB
-  subgraph PC[職員のパソコン]
-    subgraph OL[新しいOutlook]
-      M[作成中のメール]
-      C[送信時の処理<br>commands.html]
-      K[チェック画面<br>check.html]
-      S[設定画面<br>settings.html]
-    end
-  end
-  GH[GitHub Pages<br>画面とプログラム]
-  MS[Microsoftの配信サーバー<br>共通部品 office.js]
-  EX[Exchange Online<br>メールボックス]
-  GH -->|HTML・JS・CSS・画像| OL
-  MS -->|office.js| OL
-  M -->|宛先・件名・本文・添付の名前| C
-  C <-->|画面どうしの受け渡し| K
-  S -->|登録ドメインを保存| EX
-  M <-->|Outlook本来の通信| EX
+flowchart LR
+  A["A 導入ページ<br>(GitHub Pages)"] -->|"① manifest.xml を作る"| M["管理者"]
+  M -->|"② manifest.xml を登録"| T["Microsoft 365<br>管理センター"]
+  T -->|"③ 職員に配布"| E["E 職員のOutlook"]
 ```
 
-| もの | 役割 |
+| 番号 | 起きること |
 |---|---|
-| manifest.xml | Outlookに登録するファイル。アドインの名前、ボタン、開くURL、求める権限が書いてある。プログラムは入っていない |
-| GitHub Pages | manifest.xml に書かれたURLの先。`docs/` のファイルをそのまま配る |
-| office.js | アドインがOutlookとやり取りするための、Microsoftの共通部品 |
-| Exchange Online | 職員のメールボックス。登録したドメインもここに保存される |
+| ① | 管理者が導入ページで B の manifest.xml を作り、ダウンロードする |
+| ② | 管理センターに登録する |
+| ③ | 職員のOutlookに、アドインの名前と「本体はこのURLにある」という案内が届く。本体はまだ届かない |
+
+### 図2 送信するとき(毎回)
+
+```mermaid
+flowchart TB
+  C["C アドイン本体<br>(GitHub Pages)"] -->|"④ プログラムを<br>取り寄せる"| P
+  D["D office.js<br>(Microsoft)"] -->|"⑤ 共通部品を<br>取り寄せる"| P
+  subgraph E["E 職員のOutlookの中"]
+    W["作成中のメール"] -->|"⑥ 宛先・件名・本文・<br>添付の名前を読む"| P["送信時の処理<br>commands.html"]
+    P -->|"⑦ 読んだ内容を渡す"| K["チェック画面<br>check.html"]
+    K -->|"⑧ 送ってよいかを返す"| P
+  end
+  P -->|"⑨ 許可したら、Outlookが送信する"| F["F Exchange Online"]
+```
+
+| 番号 | 起きること | メールの内容が含まれるか |
+|---|---|---|
+| ④ | 「送信」を押すと、Outlookが本体を取り寄せる。一度取り寄せたものは、しばらくパソコンに残る | 含まれない |
+| ⑤ | 同じように、Microsoftの共通部品を取り寄せる | 含まれない |
+| ⑥ | 送信時の処理が、作成中のメールを読む | 含まれる(Outlookの中だけ) |
+| ⑦ | チェック画面に渡して表示する | 含まれる(Outlookの中だけ) |
+| ⑧ | 職員の「送信する」か「キャンセル」を返す | 含まれない |
+| ⑨ | 「送信する」なら、Outlookがいつもどおりメールを送る | 含まれる(ふだんのメール送信と同じ) |
+
+**④と⑤は「取り寄せる」向きだけです。** メールの内容がGitHubに向かう矢印はありません。
+
+### 図3 設定を変えるとき
+
+```mermaid
+flowchart LR
+  F["F Exchange Online"] -->|"⑩ 登録済みのドメインを読む"| S["設定画面<br>settings.html<br>(E Outlookの中)"]
+  S -->|"⑪ 追加・削除した結果を保存"| F
+```
+
+設定画面のプログラムも、④⑤と同じように取り寄せます。
 
 ## 3. 送信を押してからの流れ
 
+図2の④〜⑨を、時間の順に細かく書いたものです。上から下へ見てください。番号は図2とは別に、上から順に付けています。関数の名前まで書いた流れは[機能一覧の処理フロー](features.md#6-処理フロー)にあります。
+
 ```mermaid
 sequenceDiagram
+  autonumber
   actor U as 職員
   participant O as Outlook
   participant C as 送信時の処理<br>(commands.js)
@@ -127,7 +167,7 @@ manifestで求める権限は `ReadWriteItem` です。
 | 点 | 内容 | 対策 |
 |---|---|---|
 | Pagesのファイルの改ざん | `main` に変更を入れられる人は、メールを読むアドインの動きを変えられる。manifestを配り直さなくても全員に反映される | GitHubの2段階認証、`main` の保護、共同編集者を最小限にする |
-| Pagesの停止 | つながらないと、Outlookが送信を止めることがある | 本格運用の前に、役場が管理する配信場所への移行を検討する |
+| Pagesの停止 | つながらないと、Outlookが送信を止めることがある | 本格運用の前に、別の配信場所への移行を検討する。[配置場所の検討資料](hosting.pptx)を参照 |
 | リポジトリの公開 | プログラムと資料はだれでも読める | 役場名、実際のドメイン、パスワードなどを書かない |
 | Microsoftの方針 | いまの方式(on-send)より、新しいSmart Alertsが推奨されている。ただし、Smart Alertsでは送信直後に自前のチェック画面を直接開けない | Microsoftの発表を年に1回は確かめる |
 | 利用規約 | Pagesには月100GBの目安と、商用サイトなどの禁止がある | 全職員に広げる前に[制限のページ](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)を確認する |
