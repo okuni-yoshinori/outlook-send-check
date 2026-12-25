@@ -28,7 +28,10 @@ body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic
 #side .close { font: inherit; float: right; margin: 8px 12px 0; min-height: 36px; padding: 4px 12px; border: 1px solid #8a96a3; border-radius: 4px; background: #fff; color: inherit; cursor: pointer; }
 #side #pane { height: auto; clear: both; }
 #side[hidden], #modal[hidden], #sent[hidden] { display: none; }
-#modal .frame { width: min(860px, 100%); height: 94%; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 40px #0006; }
+#modal .dialog { width: min(860px, 100%); height: 94%; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 40px #0006; display: flex; flex-direction: column; }
+#modal .dialog-title { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 6px 16px; font-weight: bold; border-bottom: 1px solid #d5dbe1; }
+#modal .dialog-title button { border: 0; background: none; font-size: 20px; line-height: 1; padding: 6px 10px; cursor: pointer; }
+#modal .frame { flex: 1; min-height: 0; }
 #modal, #sent { position: absolute; inset: 0; background: #0006; display: grid; place-items: center; padding: 16px; z-index: 5; }
 .box { background: #fff; border-radius: 8px; padding: 20px; max-width: 440px; box-shadow: 0 10px 40px #0005; }
 .box h2 { margin: 0 0 8px; font-size: 17px; }
@@ -36,7 +39,7 @@ body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic
 .box .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .box button { font: inherit; padding: 8px 16px; min-height: 44px; border-radius: 4px; border: 1px solid #8a96a3; background: #fff; color: inherit; cursor: pointer; }
 .box button.main { background: #0f6cbd; border-color: #0f6cbd; color: #fff; font-weight: bold; }
-@media (max-width: 760px) { #window { margin: 0; border-radius: 0; height: calc(100vh - 110px); } #side { position: absolute; inset: 0; width: auto; border: 0; z-index: 4; } #modal { padding: 8px; } #modal .frame { height: 100%; } }
+@media (max-width: 760px) { #window { margin: 0; border-radius: 0; height: calc(100vh - 110px); } #side { position: absolute; inset: 0; width: auto; border: 0; z-index: 4; } #modal { padding: 8px; } #modal .dialog { height: 100%; } }
 </style>
 <style>/*PANE_CSS*/</style>
 </head>
@@ -65,95 +68,159 @@ body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic
 町役場 建設課 田中 太郎</textarea>
   </div>
   <aside id="side" hidden><button type="button" class="close" id="side-close">閉じる</button><div id="pane" class="settings-pane"><main id="settings"></main></div></aside>
-  <div id="modal" hidden role="dialog" aria-modal="true" aria-label="Outlook M-Ama（誤送信防止）"><div class="frame" id="frame"></div></div>
+  <div id="modal" hidden role="dialog" aria-modal="true" aria-label="Outlook M-Ama（誤送信防止）"><div class="dialog"><div class="dialog-title"><span>Outlook M-Ama（誤送信防止）</span><button type="button" id="dialog-close" aria-label="閉じる">×</button></div><div class="frame" id="frame"></div></div></div>
   <div id="sent" hidden><div class="box"><h2>送信されました(体験版)</h2><p>実際のメールは送っていません。</p><div class="btns"><button type="button" class="main" id="again">もう一度試す</button></div></div></div>
 </div>
 <template id="check-page"><!--PANE_HTML--></template>
 <script>
 /* Outlookの動きを模したもの。自動テストでも同じものを使う。 */
-var Demo = (function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var roaming = { registeredDomains: ["town.example.lg.jp"] }, results = [], notes = [];
-  var failBody = false, failOpen = 0, failSave = false, delay = 0, startCheck, childHandler, dialogHandlers;
-  function ok(v) { return { status: "succeeded", value: v }; }
-  function ng(m) { return { status: "failed", error: { message: m } }; }
-  function reply(cb, r) { setTimeout(function () { cb && cb(r); }, delay); }
-  function getter(fn) { return function () { reply(arguments[arguments.length - 1], ok(fn())); }; }
-  function parse(id) {
-    return $(id).value.split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
-      var m = s.match(/^(.*?)<([^>]+)>$/);
-      return m ? { displayName: m[1].trim(), emailAddress: m[2].trim(), recipientType: "other" } : { displayName: s, emailAddress: s, recipientType: "other" };
-    });
+globalThis.Demo = (() => {
+  const $ = (id) => document.getElementById(id);
+  const roaming = { registeredDomains: ["town.example.lg.jp"] };
+  const results = [];
+  const notes = [];
+  const fail = { body: false, open: 0, save: false };
+  let delay = 0;
+  let startCheck = null;
+  let childHandler = null;
+  let dialogHandlers = {};
+
+  const succeeded = (value) => ({ status: "succeeded", value });
+  const failed = (message) => ({ status: "failed", error: { message } });
+  const reply = (callback, result) => setTimeout(() => callback?.(result), delay);
+  const getter = (read) => (...args) => reply(args.at(-1), succeeded(read()));
+
+  function parseRecipients(id) {
+    return $(id)
+      .value.split(";")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => {
+        const m = s.match(/^(.*?)<([^>]+)>$/);
+        const [displayName, emailAddress] = m ? [m[1].trim(), m[2].trim()] : [s, s];
+        return { displayName, emailAddress, recipientType: "other" };
+      });
   }
-  function send() {
-    window.onItemSend({ completed: function (o) {
-      results.push(o.allowEvent);
-      if (o.allowEvent) $("sent").hidden = false;
-    } });
+
+  function attachments() {
+    const files = [...document.querySelectorAll(".f-att:checked")].map((c) => ({
+      id: c.id,
+      name: c.value,
+      size: Number(c.dataset.size),
+      isInline: false,
+      attachmentType: "file",
+    }));
+    return [...files, { id: "sig", name: "logo.png", size: 10, isInline: true, attachmentType: "file" }];
   }
-  var item = {
-    from: { getAsync: getter(function () { return { displayName: "田中 太郎", emailAddress: "tanaka@town.example.lg.jp" }; }) },
-    to: { getAsync: getter(function () { return parse("f-to"); }) },
-    cc: { getAsync: getter(function () { return parse("f-cc"); }) },
-    bcc: { getAsync: getter(function () { return parse("f-bcc"); }) },
-    subject: { getAsync: getter(function () { return $("f-subject").value; }) },
+
+  const item = {
+    from: { getAsync: getter(() => ({ displayName: "田中 太郎", emailAddress: "tanaka@town.example.lg.jp" })) },
+    to: { getAsync: getter(() => parseRecipients("f-to")) },
+    cc: { getAsync: getter(() => parseRecipients("f-cc")) },
+    bcc: { getAsync: getter(() => parseRecipients("f-bcc")) },
+    subject: { getAsync: getter(() => $("f-subject").value) },
     body: {
-      getAsync: function (t, cb) { reply(cb, failBody ? ng("body") : ok($("f-body").value)); },
-      getTypeAsync: getter(function () { return "html"; })
+      getAsync: (type, callback) => reply(callback, fail.body ? failed("body") : succeeded($("f-body").value)),
+      getTypeAsync: getter(() => "html"),
     },
-    getAttachmentsAsync: getter(function () {
-      return Array.from(document.querySelectorAll(".f-att:checked")).map(function (c) { return { id: c.id, name: c.value, size: +c.dataset.size, isInline: false, attachmentType: "file" }; })
-        .concat([{ id: "sig", name: "logo.png", size: 10, isInline: true, attachmentType: "file" }]);
-    }),
-    getComposeTypeAsync: getter(function () { return { composeType: "newMail" }; }),
+    getAttachmentsAsync: getter(attachments),
+    getComposeTypeAsync: getter(() => ({ composeType: "newMail" })),
     itemType: "message",
-    notificationMessages: { replaceAsync: function (k, v, cb) { notes.push(v.message); reply(cb, ok()); } }
+    notificationMessages: {
+      replaceAsync(key, notice, callback) {
+        notes.push(notice.message);
+        reply(callback, succeeded());
+      },
+    },
   };
-  window.Office = {
+
+  const dialog = {
+    addEventHandler(type, handler) {
+      dialogHandlers[type] = handler;
+      if (type === "e") startCheck();
+    },
+    messageChild: (message) => setTimeout(() => childHandler({ message }), delay),
+    close() {
+      $("modal").hidden = true;
+      $("outlook-send").focus();
+    },
+  };
+
+  globalThis.Office = {
     AsyncResultStatus: { Succeeded: "succeeded", Failed: "failed" },
     EventType: { DialogMessageReceived: "m", DialogEventReceived: "e", DialogParentMessageReceived: "p" },
     PlatformType: { PC: "PC", OfficeOnline: "OfficeOnline" },
     MailboxEnums: { ItemType: { Message: "message" } },
-    onReady: function (f) { startCheck = f; },
+    onReady(callback) {
+      startCheck = callback;
+    },
     context: {
       platform: "OfficeOnline",
-      mailbox: { item: item, diagnostics: { hostName: "newOutlookWindows" } },
-      roamingSettings: { get: function (k) { return roaming[k]; }, set: function (k, v) { roaming[k] = v; }, saveAsync: function (cb) { reply(cb, failSave ? ng("save") : ok()); } },
+      mailbox: { item, diagnostics: { hostName: "newOutlookWindows" } },
+      roamingSettings: { get: (key) => roaming[key] },
       ui: {
-        displayDialogAsync: function (url, opt, cb) {
-          if (failOpen > 0) { failOpen--; reply(cb, ng("open")); return; }
-          var on = {};
-          dialogHandlers = on;
+        displayDialogAsync(url, options, callback) {
+          if (fail.open > 0) {
+            fail.open--;
+            reply(callback, failed("open"));
+            return;
+          }
+          dialogHandlers = {};
           $("frame").replaceChildren($("check-page").content.cloneNode(true));
           $("modal").hidden = false;
-          reply(cb, ok({
-            addEventHandler: function (type, f) { on[type] = f; if (type === "e") startCheck(); },
-            messageChild: function (m) { setTimeout(function () { childHandler({ message: m }); }, delay); },
-            close: function () { $("modal").hidden = true; $("outlook-send").focus(); }
-          }));
+          reply(callback, succeeded(dialog));
         },
-        messageParent: function (m) { setTimeout(function () { dialogHandlers.m({ message: m }); }, delay); },
-        addHandlerAsync: function (type, f, cb) { childHandler = f; reply(cb, ok()); }
-      }
-    }
+        messageParent(message) {
+          const handlers = dialogHandlers;
+          setTimeout(() => handlers.m({ message }), delay);
+        },
+        addHandlerAsync(type, handler, callback) {
+          childHandler = handler;
+          reply(callback, succeeded());
+        },
+      },
+    },
   };
-  document.addEventListener("DOMContentLoaded", function () {
-    $("outlook-send").onclick = send;
-    $("ribbon-settings").onclick = function () {
-      SendCheckSettings($("settings"), [], roaming.registeredDomains, function (list) {
-        if (failSave) return Promise.reject(new Error("save"));
-        roaming.registeredDomains = list;
-        return Promise.resolve();
-      });
-      $("side").hidden = false;
-    };
-    $("side-close").onclick = function () { $("side").hidden = true; };
-    $("again").onclick = function () { $("sent").hidden = true; };
+
+  function send() {
+    onItemSend({
+      completed({ allowEvent }) {
+        results.push(allowEvent);
+        if (allowEvent) $("sent").hidden = false;
+      },
+    });
+  }
+
+  function openSettings() {
+    SendCheckSettings($("settings"), [], roaming.registeredDomains, async (domains) => {
+      if (fail.save) throw new Error("save");
+      roaming.registeredDomains = domains;
+    });
+    $("side").hidden = false;
+  }
+
+  function endDialog(error) {
+    $("modal").hidden = true;
+    dialogHandlers.e({ error });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    $("outlook-send").addEventListener("click", send);
+    $("ribbon-settings").addEventListener("click", openSettings);
+    $("side-close").addEventListener("click", () => ($("side").hidden = true));
+    $("again").addEventListener("click", () => ($("sent").hidden = true));
+    $("dialog-close").addEventListener("click", () => endDialog(12006));
   });
+
   return {
-    results: results, notes: notes, item: item,
-    delay: function (ms) { delay = ms; }, failBody: function (b) { failBody = b; }, failOpen: function (n) { failOpen = n; }, failSave: function (b) { failSave = b; },
-    closeByX: function () { $("modal").hidden = true; dialogHandlers.e({ error: 12006 }); }
+    results,
+    notes,
+    item,
+    fail,
+    endDialog,
+    setDelay(ms) {
+      delay = ms;
+    },
   };
 })();
 </script>

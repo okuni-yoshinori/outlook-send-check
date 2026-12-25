@@ -15,8 +15,8 @@ button:disabled { background: #e3e7eb; color: #5d6873; cursor: not-allowed; }
 li { margin: 6px 0; }
 pre { background: #f3f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 14px; }
 </style>
-<script src="core.js"></script>
-<script src="manifest-template.js"></script>
+<script src="core.js?v=6"></script>
+<script src="manifest-template.js?v=6"></script>
 </head>
 <body>
 <h1>Outlook M-Ama（誤送信防止） の導入</h1>
@@ -75,28 +75,6 @@ New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled `
 <li>classic Outlook では何もせずに送信を通します。OutlookOkanをそのまま使えます。</li>
 <li>スマートフォンのOutlookと会議の招待は対象外です。</li>
 </ul>
-<script>
-(function () {
-  var base = new URL("./", location.href).href.replace(/\/$/, "");
-  document.getElementById("base").textContent = base;
-  var ok = location.protocol === "https:";
-  document.getElementById("err").hidden = ok;
-  document.getElementById("make").disabled = !ok;
-  document.getElementById("make").addEventListener("click", function () {
-    var name = document.getElementById("provider").value.trim() || "情報担当";
-    var d = SendCheckCore.parseDomains(document.getElementById("domains").value);
-    document.getElementById("domain-err").textContent = d.bad.length ? "ドメインとして読み取れません: " + d.bad.join("、") : "";
-    if (d.bad.length) return;
-    // 作り直すたびに新しい版と分かるよう、日時から版番号を付ける
-    var now = new Date();
-    var days = Math.floor((now - new Date(2026, 0, 1)) / 86400000);
-    var version = "1.2." + days + "." + (now.getHours() * 60 + now.getMinutes());
-    var a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([buildManifest(base, name, d.ok, version)], { type: "application/xml" }));
-    a.download = "manifest.xml";
-    a.click();
-  });
-})();
-</script>
+<script src="setup.js?v=6"></script>
 </body>
 </html>

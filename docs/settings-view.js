@@ -1,76 +1,104 @@
 /* ドメイン設定の画面。リボンの設定ボタンから開く。
-   save(一覧) は、保存できたら成功するPromiseを返すこと。 */
-function SendCheckSettings(root, common, own, save) {
+   save(一覧) は、保存できなければ例外を投げること。 */
+globalThis.SendCheckSettings = (root, common, initial, save) => {
   "use strict";
-  var core = window.SendCheckCore;
-  function el(tag, cls, text) {
-    var e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  }
-  root.replaceChildren();
-  var form = el("form");
-  var label = el("label", null, "追加するドメイン");
-  label.htmlFor = "domain-input";
-  var input = el("input");
-  input.id = "domain-input";
-  input.type = "text";
-  input.placeholder = "town.example.lg.jp";
-  input.autocomplete = "off";
-  input.spellcheck = false;
-  var row = el("div", "row");
-  var add = el("button", null, "追加");
-  row.append(input, add);
-  var msg = el("p", "settings-msg");
-  msg.setAttribute("role", "status");
-  var list = el("ul", "domains");
-  form.append(label, row, el("p", "help", "サブドメインをまとめて登録するときは、*.example.lg.jp のように入力します。"), msg);
-  root.append(
-    el("h2", null, "最初からチェックを付けるドメイン"),
-    el("p", "help", "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。変更は、次に作るメールから反映されます。"),
-    form, list
+  const { parseDomains } = SendCheckCore;
+  let own = initial;
+
+  const el = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  };
+
+  const input = el("input", {
+    id: "domain-input",
+    type: "text",
+    placeholder: "town.example.lg.jp",
+    autocomplete: "off",
+    spellcheck: false,
+  });
+  const message = el("p", { className: "settings-msg" });
+  message.setAttribute("role", "status");
+  const list = el("ul", { className: "domains" });
+  const form = el(
+    "form",
+    {},
+    el("label", { htmlFor: input.id }, "追加するドメイン"),
+    el("div", { className: "row" }, input, el("button", {}, "追加")),
+    el(
+      "p",
+      { className: "help" },
+      "サブドメインをまとめて登録するときは、*.example.lg.jp のように入力します。",
+    ),
+    message,
   );
 
-  function say(text, isError) {
-    msg.textContent = text;
-    msg.classList.toggle("error", !!isError);
+  const say = (text, isError = false) => {
+    message.textContent = text;
+    message.classList.toggle("error", isError);
+  };
+
+  function ownRow(domain) {
+    const remove = el("button", { type: "button" }, "削除");
+    remove.setAttribute("aria-label", `${domain} を削除`);
+    remove.addEventListener("click", () =>
+      update(
+        own.filter((d) => d !== domain),
+        `${domain} を削除しました。`,
+      ),
+    );
+    return el("li", {}, domain, remove);
   }
+
   function draw() {
-    list.replaceChildren();
-    common.forEach(function (d) {
-      var li = el("li", null, d);
-      li.append(el("span", "common", "全員共通"));
-      list.append(li);
-    });
-    own.forEach(function (d) {
-      var li = el("li", null, d);
-      var b = el("button", null, "削除");
-      b.type = "button";
-      b.setAttribute("aria-label", d + " を削除");
-      b.addEventListener("click", function () {
-        update(own.filter(function (x) { return x !== d; }), d + " を削除しました。");
-      });
-      li.append(b);
-      list.append(li);
-    });
-    if (!list.children.length) list.append(el("li", "empty", "登録されたドメインはありません。"));
+    const rows = [
+      ...common.map((d) => el("li", {}, d, el("span", { className: "common" }, "全員共通"))),
+      ...own.map(ownRow),
+    ];
+    list.replaceChildren(
+      ...(rows.length ? rows : [el("li", { className: "empty" }, "登録されたドメインはありません。")]),
+    );
   }
-  function update(next, message) {
-    save(next).then(function () { own = next; say(message); draw(); },
-      function () { say("保存できませんでした。もう一度お試しください。", true); });
-  }
-  form.addEventListener("submit", function (e) {
-    e.preventDefault();
-    var r = core.parseDomains(input.value);
-    if (r.bad.length || !r.ok.length) {
-      say(r.bad.length ? "ドメインとして読み取れません: " + r.bad.join("、") : "ドメインを入力してください。", true);
+
+  async function update(next, done) {
+    try {
+      await save(next);
+    } catch (error) {
+      console.error(error);
+      say("保存できませんでした。もう一度お試しください。", true);
       return;
     }
-    var fresh = r.ok.filter(function (d) { return common.concat(own).indexOf(d) < 0; });
+    own = next;
+    say(done);
+    draw();
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { ok, bad } = parseDomains(input.value);
+    if (bad.length || !ok.length) {
+      say(
+        bad.length ? `ドメインとして読み取れません: ${bad.join("、")}` : "ドメインを入力してください。",
+        true,
+      );
+      return;
+    }
+    const added = ok.filter((d) => !common.includes(d) && !own.includes(d));
     input.value = "";
-    if (!fresh.length) { say("すでに登録されています。"); return; }
-    update(own.concat(fresh), fresh.join("、") + " を追加しました。");
+    if (!added.length) say("すでに登録されています。");
+    else await update([...own, ...added], `${added.join("、")} を追加しました。`);
   });
+
+  root.replaceChildren(
+    el("h2", {}, "最初からチェックを付けるドメイン"),
+    el(
+      "p",
+      { className: "help" },
+      "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。変更は、次に作るメールから反映されます。",
+    ),
+    form,
+    list,
+  );
   draw();
-}
+};

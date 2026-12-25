@@ -1,22 +1,15 @@
 /* 配信場所のURLを埋め込んだマニフェスト(Outlookに登録するファイル)を作る */
-(function (root, factory) {
-  var api = factory();
-  if (typeof module === "object" && module.exports) module.exports = api;
-  else root.buildManifest = api;
-})(this, function () {
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
-  }
-  return function buildManifest(baseUrl, provider, domains, version) {
-    var u = esc(baseUrl.replace(/\/+$/, ""));
-    var domain = esc(new URL(baseUrl).origin);
-    // 全員共通のドメイン。アドインが開くURLに付けておき、commands.js と settings.html が読み取る
-    var q = domains && domains.length ? "?domains=" + domains.map(encodeURIComponent).join(",") : "";
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+globalThis.buildManifest = (baseUrl, provider, domains = [], version = "1.2.0.0") => {
+  const escapeXml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const u = escapeXml(baseUrl.replace(/\/+$/, ""));
+  const domain = escapeXml(new URL(baseUrl).origin);
+  // 全員共通のドメイン。アドインが開くURLに付けておき、commands.js と settings.html が読み取る
+  const q = domains.length ? `?domains=${domains.map(encodeURIComponent).join(",")}` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="MailApp">
   <Id>219dbe82-7b38-44c5-a34b-409a99734605</Id>
-  <Version>${version || "1.2.0.0"}</Version>
-  <ProviderName>${esc(provider)}</ProviderName>
+  <Version>${version}</Version>
+  <ProviderName>${escapeXml(provider)}</ProviderName>
   <DefaultLocale>ja-JP</DefaultLocale>
   <DisplayName DefaultValue="Outlook M-Ama（誤送信防止）"/>
   <Description DefaultValue="送信を押したときに、宛先・添付ファイル・本文を確認する画面を表示します。"/>
@@ -136,5 +129,7 @@
   </VersionOverrides>
 </OfficeApp>
 `;
-  };
-});
+};
+
+// Node.jsの自動テストから読み込むとき
+if (typeof module !== "undefined") module.exports = globalThis.buildManifest;

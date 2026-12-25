@@ -1,0 +1,17 @@
+{
+  "name": "outlook-send-check",
+  "private": true,
+  "description": "新しいOutlook用の送信前チェックアドイン",
+  "scripts": {
+    "build": "node tools/build-demo.js",
+    "test": "node tools/build-demo.js && node --test test/core.test.js test/flow.test.js",
+    "format": "prettier --write \"docs/*.js\" \"tools/*.js\" \"test/*.js\""
+  },
+  "prettier": {
+    "printWidth": 110
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0",
+    "prettier": "^3.0.0"
+  }
+}

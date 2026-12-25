@@ -88,7 +88,7 @@ sequenceDiagram
 - GitHubは、Pagesを開いた人のIPアドレスを安全のために記録・保存すると[説明しています](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)。GitHubからは「役場の回線からアドインが使われた」ことと、おおよその時刻や回数が分かり得ます。
 - office.jsには、Microsoftが利用状況を集める仕組みが含まれています。何が送られるかはMicrosoftの仕様によるもので、このアドインでは変えられません。
 - 通信はすべてHTTPSです。
-- このアドインのプログラムに、外部へデータを送る処理(`fetch`、`XMLHttpRequest`、`sendBeacon`、`WebSocket`)はありません。`docs/` を検索すると確かめられます。
+- このアドインのプログラムに、外部へデータを送る処理(`fetch`、`XMLHttpRequest`、`sendBeacon`、`WebSocket`)はありません。`docs/` を検索すると確かめられます。通信先が上の2か所だけであることは、自動テストでも確かめています。
 
 ## 5. 画面どうしの受け渡し
 
@@ -101,7 +101,7 @@ sequenceDiagram
 
 添付ファイルの**中身**は読みません。読むのは名前、大きさ、種類だけです。
 
-確認中の変更は、項目ごとに内容から計算した値(SHA-256)を比べて見つけます。この値は画面を閉じると消えます。
+確認中の変更は、表示したときの内容と、「送信する」を押したときの内容を項目ごとに比べて見つけます。比べるための控えは、画面を閉じると消えます。
 
 ## 6. 保存されるもの
 
