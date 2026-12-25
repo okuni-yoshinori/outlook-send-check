@@ -7,6 +7,13 @@
 
 配信場所のURLは、このリポジトリの Settings > Pages でも確認できます。
 
+## 資料
+
+- [画面構成と機能一覧](documents/screens-and-features.md)
+- [導入・利用マニュアル(PowerPoint)](documents/manual.pptx)
+- [アドインの仕組みと通信](documents/architecture.md)
+- [GitHubの資材](documents/repository.md)
+
 ## ファイル
 
 - `docs/` … 配信場所にそのまま置くファイル一式(ビルド不要)
@@ -16,6 +23,7 @@
   - `check.*` … チェック画面
   - `settings.html`、`settings-view.js` … ドメインの設定画面(リボンのボタンから開く)
   - `core.js` … 判定ロジック
+- `documents/` … 開発資料(配信場所には出ない)
 - `demo.html` … Outlookなしで試せる体験版(`node tools/build-demo.js` で作り直す)
 - `test/` … `node --test test/core.test.js test/flow.test.js`(Playwrightが必要)
 

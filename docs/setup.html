@@ -43,10 +43,11 @@ pre { background: #f3f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; 
 
 <h2>3. 職員に配布する(Microsoft 365の管理者)</h2>
 <ol>
-<li>Microsoft 365 管理センターの「設定」から「統合アプリ」を開き、「カスタム アプリをアップロード」を選びます。</li>
-<li>アプリの種類で、XMLマニフェストを使うOfficeアドインを選び、manifest.xml を指定します。</li>
-<li>最初は試用者だけを割り当て、問題がなければ全員に広げます。</li>
+<li>Microsoft 365 管理センターで「すべて表示」「設定」「統合アプリ」の順に開き、「アドイン」を選びます。</li>
+<li>「アドインの展開」を押し、カスタム アドインのアップロードを選んで manifest.xml を指定します。</li>
+<li>割り当て先を選んで展開します。最初は試用者だけにし、問題がなければ全員に広げます。</li>
 </ol>
+<p>職員の画面に出るまで、最大で24〜72時間かかることがあります。グループの中のグループ(入れ子)に入っている職員には届きません。</p>
 <p>登録できないときは、<a href="https://learn.microsoft.com/powershell/exchange/connect-to-exchange-online-powershell">Exchange Online PowerShell</a> でも配布できます。</p>
 <pre>$Data = [System.IO.File]::ReadAllBytes("C:\保存した場所\manifest.xml")
 New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled `
