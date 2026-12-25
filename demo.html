@@ -22,7 +22,12 @@ body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic
 .files label { width: auto; color: inherit; display: flex; gap: 6px; align-items: center; min-height: 32px; }
 #compose textarea { flex: 1; min-height: 220px; border: 0; resize: none; font: inherit; font-size: 16px; color: inherit; background: none; padding: 8px 4px; }
 #compose :focus-visible, #sent :focus-visible { outline: 3px solid #f2a93b; outline-offset: 1px; }
-#modal[hidden], #sent[hidden] { display: none; }
+.ribbon { display: flex; flex-wrap: wrap; gap: 8px; }
+#compose .send.plain { background: #fff; color: #1c2733; border: 1px solid #8a96a3; font-weight: normal; }
+#side { width: 330px; flex: none; border-left: 1px solid #d5dbe1; overflow-y: auto; background: #fff; }
+#side .close { font: inherit; float: right; margin: 8px 12px 0; min-height: 36px; padding: 4px 12px; border: 1px solid #8a96a3; border-radius: 4px; background: #fff; color: inherit; cursor: pointer; }
+#side #pane { height: auto; clear: both; }
+#side[hidden], #modal[hidden], #sent[hidden] { display: none; }
 #modal .frame { width: min(860px, 100%); height: 94%; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 40px #0006; }
 #modal, #sent { position: absolute; inset: 0; background: #0006; display: grid; place-items: center; padding: 16px; z-index: 5; }
 .box { background: #fff; border-radius: 8px; padding: 20px; max-width: 440px; box-shadow: 0 10px 40px #0005; }
@@ -31,7 +36,7 @@ body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic
 .box .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .box button { font: inherit; padding: 8px 16px; min-height: 44px; border-radius: 4px; border: 1px solid #8a96a3; background: #fff; color: inherit; cursor: pointer; }
 .box button.main { background: #0f6cbd; border-color: #0f6cbd; color: #fff; font-weight: bold; }
-@media (max-width: 760px) { #window { margin: 0; border-radius: 0; height: calc(100vh - 110px); } #modal { padding: 8px; } #modal .frame { height: 100%; } }
+@media (max-width: 760px) { #window { margin: 0; border-radius: 0; height: calc(100vh - 110px); } #side { position: absolute; inset: 0; width: auto; border: 0; z-index: 4; } #modal { padding: 8px; } #modal .frame { height: 100%; } }
 </style>
 <style>#pane, #pane * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -112,11 +117,11 @@ html, body { margin: 0; height: 100%; }
 <body>
 <header id="intro">
   <h1>送信前チェック 体験版</h1>
-  <p>左上の「送信」を押すと、チェック画面が直接開きます。メールと宛先は見本で、送信はされません。文面や添付は自由に変えられます。</p>
+  <p>左上の「送信」を押すと、チェック画面が直接開きます。ドメインの登録は、その右の設定ボタンから行います。メールと宛先は見本で、送信はされません。文面や添付は自由に変えられます。</p>
 </header>
 <div id="window">
   <div id="compose">
-    <button type="button" class="send" id="outlook-send">送信</button>
+    <div class="ribbon"><button type="button" class="send" id="outlook-send">送信</button><button type="button" class="send plain" id="ribbon-settings">送信前チェックの設定</button></div>
     <div class="field"><label for="f-to">宛先</label><input type="text" id="f-to" value="佐藤 花子 <sato@town.example.lg.jp>; 青空建設 担当 <info@aozora.example.com>"></div>
     <div class="field"><label for="f-cc">CC</label><input type="text" id="f-cc" value="鈴木 一郎 <suzuki@town.example.lg.jp>"></div>
     <div class="field"><label for="f-bcc">BCC</label><input type="text" id="f-bcc" value=""></div>
@@ -133,6 +138,7 @@ html, body { margin: 0; height: 100%; }
 ----
 町役場 建設課 田中 太郎</textarea>
   </div>
+  <aside id="side" hidden><button type="button" class="close" id="side-close">閉じる</button><div id="pane" class="settings-pane"><main id="settings"></main></div></aside>
   <div id="modal" hidden role="dialog" aria-modal="true" aria-label="送信前チェック"><div class="frame" id="frame"></div></div>
   <div id="sent" hidden><div class="box"><h2>送信されました(体験版)</h2><p>実際のメールは送っていません。</p><div class="btns"><button type="button" class="main" id="again">もう一度試す</button></div></div></div>
 </div>
@@ -141,7 +147,6 @@ html, body { margin: 0; height: 100%; }
   <section id="view-check">
     <header class="bar">
       <h1>送信前チェック</h1>
-      <button type="button" class="link" id="open-settings" disabled>設定</button>
     </header>
     <main>
       <p id="notice" class="notice" role="status" hidden></p>
@@ -168,13 +173,6 @@ html, body { margin: 0; height: 100%; }
       <button type="button" id="cancel">キャンセル</button>
       <button type="button" id="send" class="primary" disabled>送信する</button>
     </footer>
-  </section>
-  <section id="view-settings" hidden>
-    <header class="bar">
-      <h1>設定</h1>
-      <button type="button" class="link" id="close-settings">チェック画面に戻る</button>
-    </header>
-    <main id="settings"></main>
   </section>
 </div>
 </template>
@@ -248,6 +246,15 @@ var Demo = (function () {
   };
   document.addEventListener("DOMContentLoaded", function () {
     $("outlook-send").onclick = send;
+    $("ribbon-settings").onclick = function () {
+      SendCheckSettings($("settings"), [], roaming.registeredDomains, function (list) {
+        if (failSave) return Promise.reject(new Error("save"));
+        roaming.registeredDomains = list;
+        return Promise.resolve();
+      });
+      $("side").hidden = false;
+    };
+    $("side-close").onclick = function () { $("side").hidden = true; };
     $("again").onclick = function () { $("sent").hidden = true; };
   });
   return {
@@ -498,8 +505,7 @@ function onItemSend(event) {
       mention: m.attachments.length ? null : core.findAttachmentMention(m.subject, m.body, config.attachmentWords),
       body: m.body.slice(0, 50000),
       bodyCut: m.body.length > 50000,
-      commonDomains: core.parseDomains((config.commonDomains || []).join("\n")).ok,
-      ownDomains: ownDomains()
+      domains: core.parseDomains((config.commonDomains || []).join("\n")).ok.concat(ownDomains())
     });
   }
 
@@ -522,15 +528,6 @@ function onItemSend(event) {
       }).catch(failedToRead);
     } else if (msg.type === "cancel") {
       finish(false);
-    } else if (msg.type === "saveDomains") {
-      var before = ownDomains();
-      ctx.roamingSettings.set(SEND_CHECK_SETTING_KEY, msg.domains);
-      core.call(ctx.roamingSettings, "saveAsync").then(function () {
-        post({ type: "saved", ok: true, domains: msg.domains });
-      }, function () {
-        ctx.roamingSettings.set(SEND_CHECK_SETTING_KEY, before);
-        post({ type: "saved", ok: false, domains: before });
-      });
     }
   }
 
@@ -554,7 +551,7 @@ function onItemSend(event) {
   open(true);
 }
 </script>
-<script>/* ドメイン設定の画面。チェック画面とリボンの設定ボタンの両方で使う。
+<script>/* ドメイン設定の画面。リボンの設定ボタンから開く。
    save(一覧) は、保存できたら成功するPromiseを返すこと。 */
 function SendCheckSettings(root, common, own, save) {
   "use strict";
@@ -584,7 +581,7 @@ function SendCheckSettings(root, common, own, save) {
   form.append(label, row, el("p", "help", "サブドメインをまとめて登録するときは、*.example.lg.jp のように入力します。"), msg);
   root.append(
     el("h2", null, "最初からチェックを付けるドメイン"),
-    el("p", "help", "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。"),
+    el("p", "help", "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。変更は、次に作るメールから反映されます。"),
     form, list
   );
 
@@ -642,7 +639,6 @@ Office.onReady(function () {
   var defaults = {};    // 登録ドメインによる最初の状態
   var pending = [];     // 表示中のチェック項目のキー
   var sending = false;
-  var saving = null;    // 設定の保存待ち
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -686,7 +682,7 @@ Office.onReady(function () {
   }
 
   function renderRecipients() {
-    var domains = mail.commonDomains.concat(mail.ownDomains);
+    var domains = mail.domains;
     var root = $("recipients");
     root.replaceChildren();
     [["to", "TO"], ["cc", "CC"], ["bcc", "BCC"]].forEach(function (f) {
@@ -801,26 +797,15 @@ Office.onReady(function () {
     updateCounts();
   }
 
-  function show(view) {
-    $("view-check").hidden = view !== "check";
-    $("view-settings").hidden = view !== "settings";
-  }
-
   function onParentMessage(arg) {
     var msg = JSON.parse(arg.message);
     if (msg.type === "mail") {
       mail = msg;
       sending = false;
-      $("open-settings").disabled = false;
       $("notice").hidden = !msg.changed;
       $("notice").textContent = msg.changed
         ? "確認中にメールが変更されました(" + msg.changed.join("、") + ")。内容を見て、もう一度「送信する」を押してください。" : "";
       render();
-    } else if (msg.type === "saved" && saving) {
-      var s = saving;
-      saving = null;
-      mail.ownDomains = msg.domains;
-      if (msg.ok) s.resolve(); else s.reject();
     }
   }
 
@@ -830,16 +815,6 @@ Office.onReady(function () {
     tell({ type: "send" });
   });
   $("cancel").addEventListener("click", function () { tell({ type: "cancel" }); });
-  $("open-settings").addEventListener("click", function () {
-    SendCheckSettings($("settings"), mail.commonDomains, mail.ownDomains, function (domains) {
-      return new Promise(function (resolve, reject) {
-        saving = { resolve: resolve, reject: reject };
-        tell({ type: "saveDomains", domains: domains });
-      });
-    });
-    show("settings");
-  });
-  $("close-settings").addEventListener("click", function () { show("check"); render(); });
 
   updateCounts();
   Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage, function () {

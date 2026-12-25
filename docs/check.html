@@ -7,7 +7,6 @@
 <link rel="stylesheet" href="style.css">
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
 <script src="core.js"></script>
-<script src="settings-view.js"></script>
 <script src="check.js"></script>
 </head>
 <body>
@@ -16,7 +15,6 @@
   <section id="view-check">
     <header class="bar">
       <h1>送信前チェック</h1>
-      <button type="button" class="link" id="open-settings" disabled>設定</button>
     </header>
     <main>
       <p id="notice" class="notice" role="status" hidden></p>
@@ -43,13 +41,6 @@
       <button type="button" id="cancel">キャンセル</button>
       <button type="button" id="send" class="primary" disabled>送信する</button>
     </footer>
-  </section>
-  <section id="view-settings" hidden>
-    <header class="bar">
-      <h1>設定</h1>
-      <button type="button" class="link" id="close-settings">チェック画面に戻る</button>
-    </header>
-    <main id="settings"></main>
   </section>
 </div>
 <!-- /PANE -->

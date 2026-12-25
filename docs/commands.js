@@ -68,8 +68,7 @@ function onItemSend(event) {
       mention: m.attachments.length ? null : core.findAttachmentMention(m.subject, m.body, config.attachmentWords),
       body: m.body.slice(0, 50000),
       bodyCut: m.body.length > 50000,
-      commonDomains: core.parseDomains((config.commonDomains || []).join("\n")).ok,
-      ownDomains: ownDomains()
+      domains: core.parseDomains((config.commonDomains || []).join("\n")).ok.concat(ownDomains())
     });
   }
 
@@ -92,15 +91,6 @@ function onItemSend(event) {
       }).catch(failedToRead);
     } else if (msg.type === "cancel") {
       finish(false);
-    } else if (msg.type === "saveDomains") {
-      var before = ownDomains();
-      ctx.roamingSettings.set(SEND_CHECK_SETTING_KEY, msg.domains);
-      core.call(ctx.roamingSettings, "saveAsync").then(function () {
-        post({ type: "saved", ok: true, domains: msg.domains });
-      }, function () {
-        ctx.roamingSettings.set(SEND_CHECK_SETTING_KEY, before);
-        post({ type: "saved", ok: false, domains: before });
-      });
     }
   }
 

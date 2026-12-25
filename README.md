@@ -5,7 +5,7 @@
   - `config.js` … 全員共通のドメイン、添付忘れの警告に使う言葉
   - `commands.js` … 「送信」を押したときの処理(on-send / ItemSend)
   - `check.*` … チェック画面
-  - `settings.html`、`settings-view.js` … ドメインの設定画面
+  - `settings.html`、`settings-view.js` … ドメインの設定画面(リボンのボタンから開く)
   - `core.js` … 判定ロジック
 - `demo.html` … Outlookなしで試せる体験版(`node tools/build-demo.js` で作り直す)
 - `test/` … `node --test test/core.test.js test/flow.test.js`(Playwrightが必要)

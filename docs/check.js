@@ -9,7 +9,6 @@ Office.onReady(function () {
   var defaults = {};    // 登録ドメインによる最初の状態
   var pending = [];     // 表示中のチェック項目のキー
   var sending = false;
-  var saving = null;    // 設定の保存待ち
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -53,7 +52,7 @@ Office.onReady(function () {
   }
 
   function renderRecipients() {
-    var domains = mail.commonDomains.concat(mail.ownDomains);
+    var domains = mail.domains;
     var root = $("recipients");
     root.replaceChildren();
     [["to", "TO"], ["cc", "CC"], ["bcc", "BCC"]].forEach(function (f) {
@@ -168,26 +167,15 @@ Office.onReady(function () {
     updateCounts();
   }
 
-  function show(view) {
-    $("view-check").hidden = view !== "check";
-    $("view-settings").hidden = view !== "settings";
-  }
-
   function onParentMessage(arg) {
     var msg = JSON.parse(arg.message);
     if (msg.type === "mail") {
       mail = msg;
       sending = false;
-      $("open-settings").disabled = false;
       $("notice").hidden = !msg.changed;
       $("notice").textContent = msg.changed
         ? "確認中にメールが変更されました(" + msg.changed.join("、") + ")。内容を見て、もう一度「送信する」を押してください。" : "";
       render();
-    } else if (msg.type === "saved" && saving) {
-      var s = saving;
-      saving = null;
-      mail.ownDomains = msg.domains;
-      if (msg.ok) s.resolve(); else s.reject();
     }
   }
 
@@ -197,16 +185,6 @@ Office.onReady(function () {
     tell({ type: "send" });
   });
   $("cancel").addEventListener("click", function () { tell({ type: "cancel" }); });
-  $("open-settings").addEventListener("click", function () {
-    SendCheckSettings($("settings"), mail.commonDomains, mail.ownDomains, function (domains) {
-      return new Promise(function (resolve, reject) {
-        saving = { resolve: resolve, reject: reject };
-        tell({ type: "saveDomains", domains: domains });
-      });
-    });
-    show("settings");
-  });
-  $("close-settings").addEventListener("click", function () { show("check"); render(); });
 
   updateCounts();
   Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage, function () {

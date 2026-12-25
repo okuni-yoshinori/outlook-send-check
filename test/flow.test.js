@@ -44,18 +44,18 @@ test("確認中にメールが変わったら送らず、足された宛先だ�
   assert.deepEqual(await results(p), []);
   await checkAll(p); await p.click("#send"); await waitResult(p, 1); assert.deepEqual(await results(p), [true]);
 });
-test("設定で足したドメインは最初からチェック済みになり、手で外したものは外れたまま", async () => {
-  const p = await open(); await press(p); await p.locator("#recipients .check", { hasText: "sato@" }).locator("input").uncheck();
-  await p.click("#open-settings"); await p.fill("#domain-input", "だめ"); await p.click("#settings form button");
+test("チェック画面に設定の入口はなく、リボンの設定で足したドメインが次の送信から効く", async () => {
+  const p = await open(); await press(p);
+  assert.ok(!(await p.textContent("#modal")).includes("設定")); await p.click("#cancel"); await waitResult(p, 1);
+  await p.click("#ribbon-settings"); await p.fill("#domain-input", "だめ"); await p.click("#settings form button");
   assert.match(await p.textContent(".settings-msg"), /読み取れません/);
   await p.fill("#domain-input", "info@aozora.example.com"); await p.click("#settings form button");
-  await p.waitForSelector(".domains li:nth-child(2)"); await p.click("#close-settings");
-  assert.ok(await p.locator("#recipients .check", { hasText: "aozora" }).locator("input").isChecked());
-  assert.ok(!(await p.locator("#recipients .check", { hasText: "sato@" }).locator("input").isChecked()));
-  await p.click("#cancel"); await waitResult(p, 1); await press(p);
-  assert.ok(await p.locator("#recipients .check", { hasText: "aozora" }).locator("input").isChecked());
-  await p.evaluate(() => Demo.failSave(true)); await p.click("#open-settings"); await p.locator(".domains button").first().click();
+  await p.waitForSelector(".domains li:nth-child(2)");
+  await p.evaluate(() => Demo.failSave(true)); await p.locator(".domains button").first().click();
   await p.waitForSelector(".settings-msg.error"); assert.equal(await p.locator(".domains li").count(), 2);
+  await p.click("#side-close"); await press(p);
+  assert.ok(await p.locator("#recipients .check", { hasText: "aozora" }).locator("input").isChecked());
+  assert.match(await p.textContent("#remaining"), /あと1件/); assert.deepEqual(p.errors, []);
 });
 test("読み取りや画面表示に失敗したら、理由を出して送信しない", async () => {
   let p = await open(); await p.evaluate(() => Demo.failBody(true)); await p.click("#outlook-send"); await waitResult(p, 1);

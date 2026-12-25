@@ -1,4 +1,4 @@
-/* ドメイン設定の画面。チェック画面とリボンの設定ボタンの両方で使う。
+/* ドメイン設定の画面。リボンの設定ボタンから開く。
    save(一覧) は、保存できたら成功するPromiseを返すこと。 */
 function SendCheckSettings(root, common, own, save) {
   "use strict";
@@ -28,7 +28,7 @@ function SendCheckSettings(root, common, own, save) {
   form.append(label, row, el("p", "help", "サブドメインをまとめて登録するときは、*.example.lg.jp のように入力します。"), msg);
   root.append(
     el("h2", null, "最初からチェックを付けるドメイン"),
-    el("p", "help", "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。"),
+    el("p", "help", "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。変更は、次に作るメールから反映されます。"),
     form, list
   );
 

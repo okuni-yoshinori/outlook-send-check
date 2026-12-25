@@ -13,7 +13,7 @@
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="MailApp">
   <Id>219dbe82-7b38-44c5-a34b-409a99734605</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>${esc(provider)}</ProviderName>
   <DefaultLocale>ja-JP</DefaultLocale>
   <DisplayName DefaultValue="送信前チェック"/>
@@ -53,6 +53,28 @@
         <Host xsi:type="MailHost">
           <DesktopFormFactor>
             <FunctionFile resid="Commands.Url"/>
+            <ExtensionPoint xsi:type="MessageReadCommandSurface">
+              <OfficeTab id="TabDefault">
+                <Group id="sendCheckReadGroup">
+                  <Label resid="Group.Label"/>
+                  <Control xsi:type="Button" id="sendCheckReadSettingsButton">
+                    <Label resid="Pane.Label"/>
+                    <Supertip>
+                      <Title resid="Pane.Label"/>
+                      <Description resid="Pane.Tooltip"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="Icon.16"/>
+                      <bt:Image size="32" resid="Icon.32"/>
+                      <bt:Image size="80" resid="Icon.80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane">
+                      <SourceLocation resid="Settings.Url"/>
+                    </Action>
+                  </Control>
+                </Group>
+              </OfficeTab>
+            </ExtensionPoint>
             <ExtensionPoint xsi:type="MessageComposeCommandSurface">
               <OfficeTab id="TabDefault">
                 <Group id="sendCheckGroup">
@@ -93,7 +115,7 @@
         </bt:Urls>
         <bt:ShortStrings>
           <bt:String id="Group.Label" DefaultValue="送信前チェック"/>
-          <bt:String id="Pane.Label" DefaultValue="チェックの設定"/>
+          <bt:String id="Pane.Label" DefaultValue="送信前チェックの設定"/>
         </bt:ShortStrings>
         <bt:LongStrings>
           <bt:String id="Pane.Tooltip" DefaultValue="送信前チェックで、最初からチェックを付けるドメインを設定します。"/>

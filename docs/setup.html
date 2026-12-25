@@ -36,18 +36,28 @@ pre { background: #f3f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; 
 </ol>
 <p>「カスタム アドインの追加」が出ないときは、組織の設定で個人の追加が止められています。手順3で、管理者に試用者だけへ配布してもらってください。</p>
 
-<h2>3. 職員に配布する(Exchange Onlineの管理者)</h2>
-<p>送信時に直接画面を出す方式のため、PowerShellで登録します。<a href="https://learn.microsoft.com/powershell/exchange/connect-to-exchange-online-powershell">Exchange Online PowerShell</a> に接続して実行してください。</p>
+<h2>3. 職員に配布する(Microsoft 365の管理者)</h2>
+<ol>
+<li>Microsoft 365 管理センターの「設定」から「統合アプリ」を開き、「カスタム アプリをアップロード」を選びます。</li>
+<li>アプリの種類で、XMLマニフェストを使うOfficeアドインを選び、manifest.xml を指定します。</li>
+<li>最初は試用者だけを割り当て、問題がなければ全員に広げます。</li>
+</ol>
+<p>登録できないときは、<a href="https://learn.microsoft.com/powershell/exchange/connect-to-exchange-online-powershell">Exchange Online PowerShell</a> でも配布できます。</p>
 <pre>$Data = [System.IO.File]::ReadAllBytes("C:\保存した場所\manifest.xml")
-New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled -ProvidedTo SpecificUsers -UserList "試用者のメールアドレス"</pre>
-<p>問題がなければ、対象を全員に広げます。</p>
-<pre>Get-App -OrganizationApp | Where-Object DisplayName -eq "送信前チェック" |
-  ForEach-Object { Set-App $_.AppId -OrganizationApp -ProvidedTo Everyone }</pre>
+New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled `
+  -ProvidedTo SpecificUsers -UserList "試用者のメールアドレス"</pre>
+<h2>4. ドメインを設定する(職員)</h2>
+<p>「送信前チェックの設定」ボタンから開きます。</p>
+<ul>
+<li><strong>メール作成中:</strong> 「メッセージ」タブ。見当たらないときは同じタブの「アプリ」の中にあります。</li>
+<li><strong>受信メールを選んでいるとき:</strong> リボンの「その他のアプリ」か、メール上部の「アプリ」の中にあります。</li>
+<li><strong>リボンに常に出す:</strong> 「その他のアプリ」で「送信前チェック」を右クリックし、「ピン留め」を選びます。</li>
+</ul>
 
-<h2>4. 確認中の編集を防ぐ(任意・管理者)</h2>
+<h2>5. 確認中の編集を防ぐ(任意・管理者)</h2>
 <p>チェック画面が出ている間のメールの編集と、アドインが動かないままの送信を防ぐには、対象者のメールボックス ポリシーで <code>OnSendAddinsEnabled</code> を有効にします。手順は<a href="https://learn.microsoft.com/office/dev/add-ins/outlook/outlook-on-send-addins">Microsoftの資料</a>にあります。有効にしなくても、確認中に内容が変わったときは送信せずに再確認を求めます。</p>
 
-<h2>5. 全員共通のドメインを決める(任意)</h2>
+<h2>6. 全員共通のドメインを決める(任意)</h2>
 <p>配信場所の <code>config.js</code> にある <code>commonDomains</code> に書くと、全職員の画面で最初からチェックが付きます。添付忘れの警告に使う言葉も同じファイルで変えられます。</p>
 
 <h2>知っておくこと</h2>
