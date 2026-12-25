@@ -1,5 +1,14 @@
 # 送信前チェック(新しいOutlook用アドイン)
 
+新しいOutlookで「送信」を押したときに、宛先・添付ファイル・本文を確認する画面を出すアドインです。
+
+- 導入手順とmanifest.xmlの作成: https://okuni-yoshinori.github.io/outlook-send-check/setup.html
+- 配信場所(GitHub Pages): https://okuni-yoshinori.github.io/outlook-send-check/
+
+配信場所のURLは、このリポジトリの Settings > Pages でも確認できます。
+
+## ファイル
+
 - `docs/` … 配信場所にそのまま置くファイル一式(ビルド不要)
   - `setup.html` … 導入手順と manifest.xml の作成
   - `config.js` … 全員共通のドメイン、添付忘れの警告に使う言葉
@@ -10,5 +19,6 @@
 - `demo.html` … Outlookなしで試せる体験版(`node tools/build-demo.js` で作り直す)
 - `test/` … `node --test test/core.test.js test/flow.test.js`(Playwrightが必要)
 
-配信場所に `docs/` の中身を置き、`https://配信場所/setup.html` を開いて手順に進んでください。
+`main` の `docs/` を更新すると、数分で配信場所に反映されます。
+別の場所に移すときは、`docs/` の中身を置き、そこで `setup.html` を開いてmanifest.xmlを作り直してください。
 マニフェストの内容を変えたときは、`manifest-template.js` の `Version` を上げて登録し直します。
