@@ -1,0 +1,74 @@
+#pane, #pane * { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+#pane {
+  --ink: #1c2733; --sub: #55616e; --line: #d5dbe1; --ground: #fff; --soft: #f3f5f7;
+  --main: #14548c; --main-dark: #0e3f6b; --warn: #8a3b00; --warn-bg: #fff3e3; --warn-line: #e09a4f;
+  color: var(--ink); background: var(--ground); color-scheme: light;
+  font: 14px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  height: 100%; container-type: inline-size;
+}
+#pane [hidden] { display: none !important; }
+#pane section[id^="view-"] { display: flex; flex-direction: column; height: 100%; }
+#pane main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+#pane .bar { flex: none; }
+#pane .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 4px; }
+#pane h1 { font-size: 17px; margin: 0; }
+#pane h2 { font-size: 14px; margin: 20px 0 6px; display: flex; justify-content: space-between; gap: 8px; }
+#pane h2 .count { font-weight: normal; color: var(--sub); white-space: nowrap; }
+#pane h2 .count.todo { color: var(--warn); font-weight: bold; }
+#pane h3 { font-size: 13px; margin: 10px 0 4px; color: var(--sub); font-weight: normal; }
+#pane p { margin: 0; }
+#pane .help, #pane .empty { color: var(--sub); font-size: 13px; }
+
+#pane .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+#pane .list li + li { border-top: 1px solid var(--line); }
+#pane .check { display: flex; gap: 10px; padding: 8px 10px; cursor: pointer; align-items: flex-start; }
+#pane .check:hover { background: var(--soft); }
+#pane .check input { width: 18px; height: 18px; margin: 3px 0 0; flex: none; accent-color: var(--main); }
+#pane .check .text { min-width: 0; overflow-wrap: anywhere; }
+#pane .check .name { display: block; }
+#pane .check .addr { display: block; color: var(--sub); font-size: 13px; }
+#pane .check .addr b { color: var(--ink); }
+#pane .check .note { display: block; font-size: 12px; color: var(--warn); }
+#pane li.unregistered { background: var(--warn-bg); }
+#pane li.unregistered .check:hover { background: #ffe9cf; }
+
+#pane .notice, #pane .warning { border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 6px; margin-top: 10px; }
+#pane .notice { padding: 8px 10px; }
+#pane .warning > div { padding: 10px 10px 0; }
+#pane .warning strong { color: var(--warn); display: block; }
+#pane .warning q { overflow-wrap: anywhere; }
+#pane .warning .check:hover { background: #ffe9cf; }
+
+#pane dl { margin: 0; display: grid; grid-template-columns: 4.5em 1fr; gap: 4px 8px; }
+#pane dt { color: var(--sub); }
+#pane dd { margin: 0; overflow-wrap: anywhere; }
+#pane dd.missing { color: var(--warn); font-weight: bold; }
+#pane .body { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); border-radius: 6px; padding: 10px; max-height: 260px; overflow-y: auto; }
+
+#pane .actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 10px 16px 12px; }
+#pane .actions p { flex: 1 1 220px; }
+#pane .row { display: flex; gap: 8px; }
+#pane button { font: inherit; border: 1px solid #8a96a3; background: #fff; color: var(--ink); border-radius: 5px; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+#pane button:hover { background: var(--soft); }
+#pane .primary { min-width: 140px; background: var(--main); border-color: var(--main); color: #fff; font-weight: bold; }
+#pane .primary:hover { background: var(--main-dark); }
+#pane .primary:disabled { background: #e3e7eb; border-color: #e3e7eb; color: #5d6873; cursor: not-allowed; }
+#pane button.link { border: 0; background: none; color: var(--main); padding: 4px; text-decoration: underline; }
+#pane :focus-visible { outline: 3px solid #f2a93b; outline-offset: 1px; }
+
+#pane label[for="domain-input"] { display: block; margin-top: 14px; }
+#pane #domain-input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border: 1px solid #8a96a3; border-radius: 5px; }
+#pane .settings-msg { min-height: 1.6em; margin-top: 6px; }
+#pane .settings-msg.error { color: var(--warn); font-weight: bold; }
+#pane .domains { list-style: none; margin: 6px 0 0; padding: 0; }
+#pane .domains li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-height: 44px; overflow-wrap: anywhere; }
+#pane .domains button { padding: 3px 10px; }
+#pane .domains span.common { color: var(--sub); font-size: 12px; white-space: nowrap; }
+
+/* 幅があるときは、左にチェック項目、右にメールの内容を並べる */
+@container (min-width: 680px) {
+  #pane .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  #pane .mail { align-self: start; position: sticky; top: 0; }
+  #pane .body { max-height: 46vh; }
+}

@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>送信前チェック 体験版</title>
+<meta name="claude:search" content="新しいOutlook向け「送信前チェック」アドインの体験版。架空のメール作成画面で送信を押すと、宛先・添付ファイル・本文を確認する画面が開き、すべてチェックすると送信できる。実際のメールは送られない。Outlook add-in demo, send confirmation, email misdelivery prevention.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+#intro { background: #0e3f6b; color: #fff; padding: 14px 20px; }
+#intro h1 { font-size: 20px; margin: 0; line-height: 1.3; }
+#intro p { margin: 4px 0 0; font-size: 14px; }
+#window { max-width: 1160px; margin: 20px auto; background: #fff; border-radius: 8px; box-shadow: 0 6px 24px #0e3f6b33; display: flex; position: relative; overflow: hidden; height: calc(100vh - 130px); min-height: 560px; }
+#compose { flex: 1; min-width: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+#compose .send { align-self: flex-start; font: inherit; font-weight: bold; background: #0f6cbd; color: #fff; border: 0; border-radius: 4px; padding: 8px 22px; cursor: pointer; min-height: 44px; }
+.field { display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid #d5dbe1; padding: 5px 0; }
+.field label { width: 3.5em; flex: none; color: #55616e; }
+.field input[type=text] { flex: 1; min-width: 0; border: 0; font: inherit; font-size: 16px; color: inherit; background: none; padding: 4px; }
+.files { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+.files label { width: auto; color: inherit; display: flex; gap: 6px; align-items: center; min-height: 32px; }
+#compose textarea { flex: 1; min-height: 220px; border: 0; resize: none; font: inherit; font-size: 16px; color: inherit; background: none; padding: 8px 4px; }
+#compose :focus-visible, #sent :focus-visible { outline: 3px solid #f2a93b; outline-offset: 1px; }
+#modal[hidden], #sent[hidden] { display: none; }
+#modal .frame { width: min(860px, 100%); height: 94%; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 40px #0006; }
+#modal, #sent { position: absolute; inset: 0; background: #0006; display: grid; place-items: center; padding: 16px; z-index: 5; }
+.box { background: #fff; border-radius: 8px; padding: 20px; max-width: 440px; box-shadow: 0 10px 40px #0005; }
+.box h2 { margin: 0 0 8px; font-size: 17px; }
+.box p { margin: 0 0 16px; }
+.box .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.box button { font: inherit; padding: 8px 16px; min-height: 44px; border-radius: 4px; border: 1px solid #8a96a3; background: #fff; color: inherit; cursor: pointer; }
+.box button.main { background: #0f6cbd; border-color: #0f6cbd; color: #fff; font-weight: bold; }
+@media (max-width: 760px) { #window { margin: 0; border-radius: 0; height: calc(100vh - 110px); } #modal { padding: 8px; } #modal .frame { height: 100%; } }
+</style>
+<style>#pane, #pane * { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+#pane {
+  --ink: #1c2733; --sub: #55616e; --line: #d5dbe1; --ground: #fff; --soft: #f3f5f7;
+  --main: #14548c; --main-dark: #0e3f6b; --warn: #8a3b00; --warn-bg: #fff3e3; --warn-line: #e09a4f;
+  color: var(--ink); background: var(--ground); color-scheme: light;
+  font: 14px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  height: 100%; container-type: inline-size;
+}
+#pane [hidden] { display: none !important; }
+#pane section[id^="view-"] { display: flex; flex-direction: column; height: 100%; }
+#pane main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+#pane .bar { flex: none; }
+#pane .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 4px; }
+#pane h1 { font-size: 17px; margin: 0; }
+#pane h2 { font-size: 14px; margin: 20px 0 6px; display: flex; justify-content: space-between; gap: 8px; }
+#pane h2 .count { font-weight: normal; color: var(--sub); white-space: nowrap; }
+#pane h2 .count.todo { color: var(--warn); font-weight: bold; }
+#pane h3 { font-size: 13px; margin: 10px 0 4px; color: var(--sub); font-weight: normal; }
+#pane p { margin: 0; }
+#pane .help, #pane .empty { color: var(--sub); font-size: 13px; }
+
+#pane .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+#pane .list li + li { border-top: 1px solid var(--line); }
+#pane .check { display: flex; gap: 10px; padding: 8px 10px; cursor: pointer; align-items: flex-start; }
+#pane .check:hover { background: var(--soft); }
+#pane .check input { width: 18px; height: 18px; margin: 3px 0 0; flex: none; accent-color: var(--main); }
+#pane .check .text { min-width: 0; overflow-wrap: anywhere; }
+#pane .check .name { display: block; }
+#pane .check .addr { display: block; color: var(--sub); font-size: 13px; }
+#pane .check .addr b { color: var(--ink); }
+#pane .check .note { display: block; font-size: 12px; color: var(--warn); }
+#pane li.unregistered { background: var(--warn-bg); }
+#pane li.unregistered .check:hover { background: #ffe9cf; }
+
+#pane .notice, #pane .warning { border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 6px; margin-top: 10px; }
+#pane .notice { padding: 8px 10px; }
+#pane .warning > div { padding: 10px 10px 0; }
+#pane .warning strong { color: var(--warn); display: block; }
+#pane .warning q { overflow-wrap: anywhere; }
+#pane .warning .check:hover { background: #ffe9cf; }
+
+#pane dl { margin: 0; display: grid; grid-template-columns: 4.5em 1fr; gap: 4px 8px; }
+#pane dt { color: var(--sub); }
+#pane dd { margin: 0; overflow-wrap: anywhere; }
+#pane dd.missing { color: var(--warn); font-weight: bold; }
+#pane .body { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); border-radius: 6px; padding: 10px; max-height: 260px; overflow-y: auto; }
+
+#pane .actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 10px 16px 12px; }
+#pane .actions p { flex: 1 1 220px; }
+#pane .row { display: flex; gap: 8px; }
+#pane button { font: inherit; border: 1px solid #8a96a3; background: #fff; color: var(--ink); border-radius: 5px; padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+#pane button:hover { background: var(--soft); }
+#pane .primary { min-width: 140px; background: var(--main); border-color: var(--main); color: #fff; font-weight: bold; }
+#pane .primary:hover { background: var(--main-dark); }
+#pane .primary:disabled { background: #e3e7eb; border-color: #e3e7eb; color: #5d6873; cursor: not-allowed; }
+#pane button.link { border: 0; background: none; color: var(--main); padding: 4px; text-decoration: underline; }
+#pane :focus-visible { outline: 3px solid #f2a93b; outline-offset: 1px; }
+
+#pane label[for="domain-input"] { display: block; margin-top: 14px; }
+#pane #domain-input { flex: 1; min-width: 0; font: inherit; padding: 6px 8px; border: 1px solid #8a96a3; border-radius: 5px; }
+#pane .settings-msg { min-height: 1.6em; margin-top: 6px; }
+#pane .settings-msg.error { color: var(--warn); font-weight: bold; }
+#pane .domains { list-style: none; margin: 6px 0 0; padding: 0; }
+#pane .domains li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-height: 44px; overflow-wrap: anywhere; }
+#pane .domains button { padding: 3px 10px; }
+#pane .domains span.common { color: var(--sub); font-size: 12px; white-space: nowrap; }
+
+/* 幅があるときは、左にチェック項目、右にメールの内容を並べる */
+@container (min-width: 680px) {
+  #pane .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  #pane .mail { align-self: start; position: sticky; top: 0; }
+  #pane .body { max-height: 46vh; }
+}
+</style>
+</head>
+<body>
+<header id="intro">
+  <h1>送信前チェック 体験版</h1>
+  <p>左上の「送信」を押すと、チェック画面が直接開きます。メールと宛先は見本で、送信はされません。文面や添付は自由に変えられます。</p>
+</header>
+<div id="window">
+  <div id="compose">
+    <button type="button" class="send" id="outlook-send">送信</button>
+    <div class="field"><label for="f-to">宛先</label><input type="text" id="f-to" value="佐藤 花子 <sato@town.example.lg.jp>; 青空建設 担当 <info@aozora.example.com>"></div>
+    <div class="field"><label for="f-cc">CC</label><input type="text" id="f-cc" value="鈴木 一郎 <suzuki@town.example.lg.jp>"></div>
+    <div class="field"><label for="f-bcc">BCC</label><input type="text" id="f-bcc" value=""></div>
+    <div class="field"><label for="f-subject">件名</label><input type="text" id="f-subject" value="道路補修工事の打合せ資料について"></div>
+    <div class="field"><label>添付</label><div class="files">
+      <label><input type="checkbox" class="f-att" id="f-att1" value="打合せ資料.pdf" data-size="482133">打合せ資料.pdf</label>
+      <label><input type="checkbox" class="f-att" id="f-att2" value="住民名簿.xlsx" data-size="91822">住民名簿.xlsx</label>
+    </div></div>
+    <textarea id="f-body" aria-label="本文">青空建設 ご担当者様
+
+お世話になっております。町役場 建設課の田中です。
+来週の打合せ資料を添付しますので、ご確認をお願いします。
+
+----
+町役場 建設課 田中 太郎</textarea>
+  </div>
+  <div id="modal" hidden role="dialog" aria-modal="true" aria-label="送信前チェック"><div class="frame" id="frame"></div></div>
+  <div id="sent" hidden><div class="box"><h2>送信されました(体験版)</h2><p>実際のメールは送っていません。</p><div class="btns"><button type="button" class="main" id="again">もう一度試す</button></div></div></div>
+</div>
+<template id="check-page">
+<div id="pane">
+  <section id="view-check">
+    <header class="bar">
+      <h1>送信前チェック</h1>
+      <button type="button" class="link" id="open-settings" disabled>設定</button>
+    </header>
+    <main>
+      <p id="notice" class="notice" role="status" hidden></p>
+      <div class="cols">
+        <div class="col">
+          <div id="warnings"></div>
+          <div id="recipients"></div>
+          <section id="attachments"></section>
+        </div>
+        <section class="col mail">
+          <h2>メール情報</h2>
+          <dl>
+            <dt>差出人</dt><dd id="m-from"></dd>
+            <dt>件名</dt><dd id="m-subject"></dd>
+            <dt>種別</dt><dd id="m-type"></dd>
+          </dl>
+          <h3>本文</h3>
+          <div id="m-body" class="body" tabindex="0" role="region" aria-label="メール本文"></div>
+        </section>
+      </div>
+    </main>
+    <footer class="actions">
+      <p id="remaining" role="status"></p>
+      <button type="button" id="cancel">キャンセル</button>
+      <button type="button" id="send" class="primary" disabled>送信する</button>
+    </footer>
+  </section>
+  <section id="view-settings" hidden>
+    <header class="bar">
+      <h1>設定</h1>
+      <button type="button" class="link" id="close-settings">チェック画面に戻る</button>
+    </header>
+    <main id="settings"></main>
+  </section>
+</div>
+</template>
+<script>
+/* Outlookの動きを模したもの。自動テストでも同じものを使う。 */
+var Demo = (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var roaming = { registeredDomains: ["town.example.lg.jp"] }, results = [], notes = [];
+  var failBody = false, failOpen = 0, failSave = false, delay = 0, startCheck, childHandler, dialogHandlers;
+  function ok(v) { return { status: "succeeded", value: v }; }
+  function ng(m) { return { status: "failed", error: { message: m } }; }
+  function reply(cb, r) { setTimeout(function () { cb && cb(r); }, delay); }
+  function getter(fn) { return function () { reply(arguments[arguments.length - 1], ok(fn())); }; }
+  function parse(id) {
+    return $(id).value.split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
+      var m = s.match(/^(.*?)<([^>]+)>$/);
+      return m ? { displayName: m[1].trim(), emailAddress: m[2].trim(), recipientType: "other" } : { displayName: s, emailAddress: s, recipientType: "other" };
+    });
+  }
+  function send() {
+    window.onItemSend({ completed: function (o) {
+      results.push(o.allowEvent);
+      if (o.allowEvent) $("sent").hidden = false;
+    } });
+  }
+  var item = {
+    from: { getAsync: getter(function () { return { displayName: "田中 太郎", emailAddress: "tanaka@town.example.lg.jp" }; }) },
+    to: { getAsync: getter(function () { return parse("f-to"); }) },
+    cc: { getAsync: getter(function () { return parse("f-cc"); }) },
+    bcc: { getAsync: getter(function () { return parse("f-bcc"); }) },
+    subject: { getAsync: getter(function () { return $("f-subject").value; }) },
+    body: {
+      getAsync: function (t, cb) { reply(cb, failBody ? ng("body") : ok($("f-body").value)); },
+      getTypeAsync: getter(function () { return "html"; })
+    },
+    getAttachmentsAsync: getter(function () {
+      return Array.from(document.querySelectorAll(".f-att:checked")).map(function (c) { return { id: c.id, name: c.value, size: +c.dataset.size, isInline: false, attachmentType: "file" }; })
+        .concat([{ id: "sig", name: "logo.png", size: 10, isInline: true, attachmentType: "file" }]);
+    }),
+    getComposeTypeAsync: getter(function () { return { composeType: "newMail" }; }),
+    itemType: "message",
+    notificationMessages: { replaceAsync: function (k, v, cb) { notes.push(v.message); reply(cb, ok()); } }
+  };
+  window.Office = {
+    AsyncResultStatus: { Succeeded: "succeeded", Failed: "failed" },
+    EventType: { DialogMessageReceived: "m", DialogEventReceived: "e", DialogParentMessageReceived: "p" },
+    PlatformType: { PC: "PC", OfficeOnline: "OfficeOnline" },
+    MailboxEnums: { ItemType: { Message: "message" } },
+    onReady: function (f) { startCheck = f; },
+    context: {
+      platform: "OfficeOnline",
+      mailbox: { item: item, diagnostics: { hostName: "newOutlookWindows" } },
+      roamingSettings: { get: function (k) { return roaming[k]; }, set: function (k, v) { roaming[k] = v; }, saveAsync: function (cb) { reply(cb, failSave ? ng("save") : ok()); } },
+      ui: {
+        displayDialogAsync: function (url, opt, cb) {
+          if (failOpen > 0) { failOpen--; reply(cb, ng("open")); return; }
+          var on = {};
+          dialogHandlers = on;
+          $("frame").replaceChildren($("check-page").content.cloneNode(true));
+          $("modal").hidden = false;
+          reply(cb, ok({
+            addEventHandler: function (type, f) { on[type] = f; if (type === "e") startCheck(); },
+            messageChild: function (m) { setTimeout(function () { childHandler({ message: m }); }, delay); },
+            close: function () { $("modal").hidden = true; $("outlook-send").focus(); }
+          }));
+        },
+        messageParent: function (m) { setTimeout(function () { dialogHandlers.m({ message: m }); }, delay); },
+        addHandlerAsync: function (type, f, cb) { childHandler = f; reply(cb, ok()); }
+      }
+    }
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    $("outlook-send").onclick = send;
+    $("again").onclick = function () { $("sent").hidden = true; };
+  });
+  return {
+    results: results, notes: notes, item: item,
+    failBody: function (b) { failBody = b; }, failOpen: function (n) { failOpen = n; }, failSave: function (b) { failSave = b; },
+    closeByX: function () { $("modal").hidden = true; dialogHandlers.e({ error: 12006 }); }
+  };
+})();
+</script>
+<script>/* 組織共通の初期設定。ここを書き換えて配信場所に置き直すと、全員に反映されます。 */
+var SEND_CHECK_CONFIG = {
+  // 全員に共通で「チェック済み」にするドメイン。例: ["town.example.lg.jp", "*.lg.jp"]
+  // 各職員は設定画面で、これに自分用のドメインを追加できます。
+  commonDomains: [],
+
+  // 本文か件名にこの言葉があるのに添付がないとき、警告します(大文字と小文字は区別しません)。
+  attachmentWords: ["添付", "別添", "別紙", "同封", "attach", "enclosed"]
+};
+</script>
+<script>/* 判定ロジック。画面と送信イベントの両方から使います。 */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.SendCheckCore = api;
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  var PART_LABELS = {
+    from: "差出人", to: "TO", cc: "CC", bcc: "BCC",
+    subject: "件名", attachments: "添付ファイル", body: "本文"
+  };
+
+  // ---- ドメイン ----
+  function normalizeDomain(input) {
+    var s = String(input || "").normalize("NFKC").trim().toLowerCase();
+    if (s.indexOf("@") >= 0) s = s.slice(s.lastIndexOf("@") + 1);
+    s = s.replace(/\.$/, "");
+    return /^(\*\.)?([\p{L}\p{N}]([\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}$/u.test(s) ? s : null;
+  }
+
+  function parseDomains(text) {
+    var ok = [], bad = [];
+    String(text || "").split(/[\s,;、，；]+/).filter(Boolean).forEach(function (t) {
+      var d = normalizeDomain(t);
+      if (!d) bad.push(t);
+      else if (ok.indexOf(d) < 0) ok.push(d);
+    });
+    return { ok: ok, bad: bad };
+  }
+
+  function domainOf(address) {
+    var a = String(address || "").trim().toLowerCase();
+    var i = a.lastIndexOf("@");
+    return i > 0 ? a.slice(i + 1) : "";
+  }
+
+  // "example.jp" は完全一致。"*.example.jp" はサブドメインだけに一致。
+  function isRegistered(address, domains) {
+    var d = domainOf(address);
+    if (!d) return false;
+    return (domains || []).some(function (p) {
+      return p.indexOf("*.") === 0 ? d.length > p.length - 1 && d.endsWith(p.slice(1)) : d === p;
+    });
+  }
+
+  // ---- 添付忘れ ----
+  // 返信・転送で引用された過去のメールは対象外にする。
+  function ownText(body) {
+    var lines = String(body || "").replace(/\r\n?/g, "\n").split("\n");
+    var end = lines.length;
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim();
+      if (/^-{3,}\s*(Original Message|元のメッセージ|Forwarded message|転送メッセージ)\s*-{3,}$/i.test(l)) { end = i; break; }
+      if (/^[*]*(From|差出人|送信元)[*]*\s*[:：]/i.test(l)) {
+        var next = lines.slice(i + 1, i + 8).join("\n");
+        if (/^\s*[*]*(Sent|Date|送信日時|日付|日時)[*]*\s*[:：]/im.test(next)) { end = i; break; }
+      }
+    }
+    return lines.slice(0, end).filter(function (l) { return !/^\s*[>＞]/.test(l); }).join("\n");
+  }
+
+  // 添付に触れている一文を返す。なければ null。
+  function findAttachmentMention(subject, body, words) {
+    var text = String(subject || "") + "\n" + ownText(body);
+    var parts = text.split(/[\n。]/);
+    for (var i = 0; i < parts.length; i++) {
+      var low = parts[i].normalize("NFKC").toLowerCase();
+      var hit = (words || []).some(function (w) {
+        return w && low.indexOf(String(w).normalize("NFKC").toLowerCase()) >= 0;
+      });
+      if (hit) {
+        var s = parts[i].trim();
+        return s.length > 60 ? s.slice(0, 60) + "…" : s;
+      }
+    }
+    return null;
+  }
+
+  // ---- メールの読み取り ----
+  function call(target, method, args) {
+    return new Promise(function (resolve, reject) {
+      target[method].apply(target, (args || []).concat(function (r) {
+        if (r.status === Office.AsyncResultStatus.Succeeded) resolve(r.value);
+        else reject(new Error(method + ": " + (r.error && r.error.message)));
+      }));
+    });
+  }
+
+  function readMail(item) {
+    return Promise.all([
+      call(item.from, "getAsync"),
+      call(item.to, "getAsync"),
+      call(item.cc, "getAsync"),
+      call(item.bcc, "getAsync"),
+      call(item.subject, "getAsync"),
+      call(item, "getAttachmentsAsync"),
+      call(item.body, "getAsync", ["text"])
+    ]).then(function (v) {
+      return {
+        from: v[0], to: v[1] || [], cc: v[2] || [], bcc: v[3] || [], subject: v[4] || "",
+        // 署名の画像など、本文に埋め込まれたものは除く
+        attachments: (v[5] || []).filter(function (a) { return !a.isInline; }),
+        body: v[6] || ""
+      };
+    });
+  }
+
+  // ---- 確認後に内容が変わっていないかの照合 ----
+  function sha256(text) {
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) {
+        return b.toString(16).padStart(2, "0");
+      }).join("");
+    });
+  }
+
+  function fingerprint(mail) {
+    function addrs(list) {
+      return list.map(function (r) {
+        return (r.emailAddress || r.displayName || "").trim().toLowerCase();
+      }).sort();
+    }
+    var parts = {
+      from: addrs(mail.from ? [mail.from] : []),
+      to: addrs(mail.to), cc: addrs(mail.cc), bcc: addrs(mail.bcc),
+      subject: mail.subject.trim(),
+      attachments: mail.attachments.map(function (a) { return [a.name, a.size || 0]; })
+        .sort(function (a, b) { return JSON.stringify(a) < JSON.stringify(b) ? -1 : 1; }),
+      // Outlookが自動で変える空白や改行の違いは無視する
+      body: mail.body.replace(/[\s\u00a0\u200b\ufeff]+/g, "")
+    };
+    var keys = Object.keys(parts);
+    return Promise.all(keys.map(function (k) { return sha256(JSON.stringify(parts[k])); }))
+      .then(function (hashes) {
+        var out = {};
+        keys.forEach(function (k, i) { out[k] = hashes[i]; });
+        return out;
+      });
+  }
+
+  function changedParts(before, after) {
+    return Object.keys(PART_LABELS).filter(function (k) { return !before || before[k] !== after[k]; })
+      .map(function (k) { return PART_LABELS[k]; });
+  }
+
+  function formatSize(n) {
+    if (!n) return "";
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return Math.round(n / 1024) + " KB";
+    return (n / 1048576).toFixed(1) + " MB";
+  }
+
+  return {
+    normalizeDomain: normalizeDomain, parseDomains: parseDomains,
+    domainOf: domainOf, isRegistered: isRegistered, ownText: ownText,
+    findAttachmentMention: findAttachmentMention, call: call, readMail: readMail,
+    fingerprint: fingerprint, changedParts: changedParts, formatSize: formatSize
+  };
+});
+</script>
+<script>/* 「送信」を押したときに動く処理。チェック画面を開き、結果に応じて送信を通すか止める。
+   チェック画面はメールを直接読めないため、ここで読み取って渡す。 */
+var SEND_CHECK_SETTING_KEY = "registeredDomains";
+
+function onItemSend(event) {
+  var core = window.SendCheckCore;
+  var config = window.SEND_CHECK_CONFIG;
+  var ctx = Office.context;
+  var item = ctx.mailbox.item;
+  var dialog = null, shown = null, finished = false;
+
+  // 会議の招待と、OutlookOkanが動くclassic Outlookは対象外
+  var classic = ctx.mailbox.diagnostics.hostName === "Outlook" && ctx.platform === Office.PlatformType.PC;
+  if (item.itemType !== Office.MailboxEnums.ItemType.Message || classic) {
+    event.completed({ allowEvent: true });
+    return;
+  }
+
+  // 必ずダイアログを閉じてから結果を返す
+  function finish(allow, message) {
+    if (finished) return;
+    finished = true;
+    if (dialog) { try { dialog.close(); } catch (e) { /* すでに閉じている */ } }
+    if (!allow && message) {
+      item.notificationMessages.replaceAsync("sendCheck", { type: "errorMessage", message: message }, function () {
+        event.completed({ allowEvent: false });
+      });
+    } else {
+      event.completed({ allowEvent: allow });
+    }
+  }
+
+  function ownDomains() {
+    var v = ctx.roamingSettings.get(SEND_CHECK_SETTING_KEY);
+    return Array.isArray(v) ? v : [];
+  }
+
+  // 種別: 「HTML形式(返信)」のように表示する
+  function readType() {
+    var kinds = { newMail: "新規", reply: "返信", forward: "転送" };
+    return Promise.all([
+      core.call(item.body, "getTypeAsync").catch(function () { return ""; }),
+      core.call(item, "getComposeTypeAsync").catch(function () { return {}; })
+    ]).then(function (v) {
+      var format = v[0] === "html" ? "HTML形式" : v[0] === "text" ? "テキスト形式" : "不明";
+      var kind = kinds[(v[1] || {}).composeType];
+      return kind ? format + "(" + kind + ")" : format;
+    });
+  }
+
+  function read() {
+    return Promise.all([core.readMail(item), readType()]).then(function (v) {
+      return core.fingerprint(v[0]).then(function (fp) { return { mail: v[0], type: v[1], fp: fp }; });
+    });
+  }
+
+  function post(message) { dialog.messageChild(JSON.stringify(message)); }
+
+  function postMail(r, changed) {
+    var m = r.mail;
+    shown = r.fp;
+    post({
+      type: "mail",
+      changed: changed,
+      mailType: r.type,
+      from: m.from, to: m.to, cc: m.cc, bcc: m.bcc, subject: m.subject,
+      attachments: m.attachments.map(function (a) { return { name: a.name, size: a.size, attachmentType: a.attachmentType }; }),
+      mention: m.attachments.length ? null : core.findAttachmentMention(m.subject, m.body, config.attachmentWords),
+      body: m.body.slice(0, 50000),
+      bodyCut: m.body.length > 50000,
+      commonDomains: core.parseDomains((config.commonDomains || []).join("\n")).ok,
+      ownDomains: ownDomains()
+    });
+  }
+
+  function failedToRead(e) {
+    console.error(e);
+    finish(false, "メールの内容を読み取れず、送信を止めました。もう一度「送信」を押してください。");
+  }
+
+  function onMessage(arg) {
+    var msg;
+    try { msg = JSON.parse(arg.message); } catch (e) { return; }
+    if (msg.type === "ready") {
+      read().then(function (r) { postMail(r, null); }).catch(failedToRead);
+    } else if (msg.type === "send") {
+      // 確認中にメールが変わっていたら、送らずにもう一度見てもらう
+      read().then(function (r) {
+        var changed = core.changedParts(shown, r.fp);
+        if (changed.length) postMail(r, changed);
+        else finish(true);
+      }).catch(failedToRead);
+    } else if (msg.type === "cancel") {
+      finish(false);
+    } else if (msg.type === "saveDomains") {
+      var before = ownDomains();
+      ctx.roamingSettings.set(SEND_CHECK_SETTING_KEY, msg.domains);
+      core.call(ctx.roamingSettings, "saveAsync").then(function () {
+        post({ type: "saved", ok: true, domains: msg.domains });
+      }, function () {
+        ctx.roamingSettings.set(SEND_CHECK_SETTING_KEY, before);
+        post({ type: "saved", ok: false, domains: before });
+      });
+    }
+  }
+
+  function open(retry) {
+    var url = new URL("check.html", location.href).href;
+    ctx.ui.displayDialogAsync(url, { height: 85, width: 60, displayInIframe: true }, function (r) {
+      if (r.status !== Office.AsyncResultStatus.Succeeded) {
+        console.error(r.error);
+        if (retry) setTimeout(function () { open(false); }, 500);
+        else finish(false, "チェック画面を開けず、送信を止めました。もう一度「送信」を押してください。");
+        return;
+      }
+      dialog = r.value;
+      dialog.addEventHandler(Office.EventType.DialogMessageReceived, onMessage);
+      // 右上の×で閉じたときもキャンセルとして扱う
+      dialog.addEventHandler(Office.EventType.DialogEventReceived, function () { dialog = null; finish(false); });
+    });
+  }
+
+  if (!core || !config) { finish(false, "送信前チェックを読み込めず、送信を止めました。もう一度「送信」を押してください。"); return; }
+  open(true);
+}
+</script>
+<script>/* ドメイン設定の画面。チェック画面とリボンの設定ボタンの両方で使う。
+   save(一覧) は、保存できたら成功するPromiseを返すこと。 */
+function SendCheckSettings(root, common, own, save) {
+  "use strict";
+  var core = window.SendCheckCore;
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  root.replaceChildren();
+  var form = el("form");
+  var label = el("label", null, "追加するドメイン");
+  label.htmlFor = "domain-input";
+  var input = el("input");
+  input.id = "domain-input";
+  input.type = "text";
+  input.placeholder = "town.example.lg.jp";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  var row = el("div", "row");
+  var add = el("button", null, "追加");
+  row.append(input, add);
+  var msg = el("p", "settings-msg");
+  msg.setAttribute("role", "status");
+  var list = el("ul", "domains");
+  form.append(label, row, el("p", "help", "サブドメインをまとめて登録するときは、*.example.lg.jp のように入力します。"), msg);
+  root.append(
+    el("h2", null, "最初からチェックを付けるドメイン"),
+    el("p", "help", "ここに登録したドメイン宛ての宛先は、最初からチェックが付いた状態になります。"),
+    form, list
+  );
+
+  function say(text, isError) {
+    msg.textContent = text;
+    msg.classList.toggle("error", !!isError);
+  }
+  function draw() {
+    list.replaceChildren();
+    common.forEach(function (d) {
+      var li = el("li", null, d);
+      li.append(el("span", "common", "全員共通"));
+      list.append(li);
+    });
+    own.forEach(function (d) {
+      var li = el("li", null, d);
+      var b = el("button", null, "削除");
+      b.type = "button";
+      b.setAttribute("aria-label", d + " を削除");
+      b.addEventListener("click", function () {
+        update(own.filter(function (x) { return x !== d; }), d + " を削除しました。");
+      });
+      li.append(b);
+      list.append(li);
+    });
+    if (!list.children.length) list.append(el("li", "empty", "登録されたドメインはありません。"));
+  }
+  function update(next, message) {
+    save(next).then(function () { own = next; say(message); draw(); },
+      function () { say("保存できませんでした。もう一度お試しください。", true); });
+  }
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var r = core.parseDomains(input.value);
+    if (r.bad.length || !r.ok.length) {
+      say(r.bad.length ? "ドメインとして読み取れません: " + r.bad.join("、") : "ドメインを入力してください。", true);
+      return;
+    }
+    var fresh = r.ok.filter(function (d) { return common.concat(own).indexOf(d) < 0; });
+    input.value = "";
+    if (!fresh.length) { say("すでに登録されています。"); return; }
+    update(own.concat(fresh), fresh.join("、") + " を追加しました。");
+  });
+  draw();
+}
+</script>
+<script>/* チェック画面。メールの内容は commands.js から受け取る。 */
+Office.onReady(function () {
+  "use strict";
+  var core = window.SendCheckCore;
+  var RECIPIENT_LIMIT = 1000; // Outlookが一度に返す宛先の上限
+
+  var mail = null;      // 表示中のメール
+  var manual = {};      // 利用者が自分で付け外ししたチェック
+  var defaults = {};    // 登録ドメインによる最初の状態
+  var pending = [];     // 表示中のチェック項目のキー
+  var sending = false;
+  var saving = null;    // 設定の保存待ち
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function tell(message) { Office.context.ui.messageParent(JSON.stringify(message)); }
+  function isChecked(key) { return key in manual ? manual[key] : !!defaults[key]; }
+
+  function checkRow(key, byDefault, content) {
+    defaults[key] = byDefault;
+    pending.push(key);
+    var label = el("label", "check");
+    var box = el("input");
+    box.type = "checkbox";
+    box.checked = isChecked(key);
+    box.addEventListener("change", function () { manual[key] = box.checked; updateCounts(); });
+    var text = el("span", "text");
+    content(text);
+    label.append(box, text);
+    return label;
+  }
+
+  function heading(title, keys) {
+    var h = el("h2", null, title);
+    var c = el("span", "count");
+    c.dataset.keys = JSON.stringify(keys);
+    h.append(c);
+    return h;
+  }
+
+  function keyed(prefix, list, idOf) {
+    var seen = {};
+    return list.map(function (x) {
+      var id = idOf(x);
+      seen[id] = (seen[id] || 0) + 1;
+      return { x: x, key: prefix + "|" + id + "|" + seen[id] };
+    });
+  }
+
+  function renderRecipients() {
+    var domains = mail.commonDomains.concat(mail.ownDomains);
+    var root = $("recipients");
+    root.replaceChildren();
+    [["to", "TO"], ["cc", "CC"], ["bcc", "BCC"]].forEach(function (f) {
+      var rows = keyed(f[0], mail[f[0]], function (r) { return (r.emailAddress || r.displayName || "").toLowerCase(); });
+      rows.forEach(function (o) { o.reg = core.isRegistered(o.x.emailAddress, domains); });
+      // 自分で確認が必要な宛先を上に出す
+      rows = rows.filter(function (o) { return !o.reg; }).concat(rows.filter(function (o) { return o.reg; }));
+      var sec = el("section");
+      sec.append(heading(f[1], rows.map(function (o) { return o.key; })));
+      if (!rows.length) {
+        sec.append(el("p", "empty", "宛先なし"));
+      } else {
+        var ul = el("ul", "list");
+        rows.forEach(function (o) {
+          var li = el("li", o.reg ? "" : "unregistered");
+          li.append(checkRow(o.key, o.reg, function (t) {
+            var addr = o.x.emailAddress || "", name = o.x.displayName || "";
+            if (name && name.toLowerCase() !== addr.toLowerCase()) t.append(el("span", "name", name));
+            var a = el("span", "addr"), at = addr.lastIndexOf("@");
+            if (at > 0) a.append(addr.slice(0, at + 1), el("b", null, addr.slice(at + 1)));
+            else a.textContent = addr || "メールアドレスを取得できません";
+            t.append(a);
+            if (o.x.recipientType === "distributionList") {
+              t.append(el("span", "note", "配布リストです。含まれる宛先はここに表示されません。"));
+            }
+          }));
+          ul.append(li);
+        });
+        sec.append(ul);
+      }
+      root.append(sec);
+    });
+  }
+
+  function renderAttachments() {
+    var root = $("attachments");
+    var rows = keyed("att", mail.attachments, function (a) { return a.name + "|" + (a.size || 0); });
+    root.replaceChildren(heading("添付ファイル", rows.map(function (o) { return o.key; })));
+    if (!rows.length) { root.append(el("p", "empty", "添付ファイルなし")); return; }
+    var ul = el("ul", "list");
+    rows.forEach(function (o) {
+      var li = el("li");
+      li.append(checkRow(o.key, false, function (t) {
+        t.append(el("span", "name", o.x.name));
+        var info = o.x.attachmentType === "cloud" ? "クラウド上のファイル(リンク)" : core.formatSize(o.x.size);
+        if (info) t.append(el("span", "addr", info));
+      }));
+      ul.append(li);
+    });
+    root.append(ul);
+  }
+
+  function warning(title, detail, key, ack) {
+    var w = el("div", "warning"), d = el("div");
+    d.append(el("strong", null, title), detail);
+    w.append(d, checkRow(key, false, function (t) { t.textContent = ack; }));
+    return w;
+  }
+
+  function renderWarnings() {
+    var root = $("warnings");
+    root.replaceChildren();
+    if (mail.mention) {
+      var p = el("p");
+      p.append(el("q", null, mail.mention), " と書かれていますが、ファイルが添付されていません。");
+      root.append(warning("添付を忘れていませんか", p, "noatt|" + mail.mention, "添付なしで問題ありません"));
+    }
+    ["to", "cc", "bcc"].forEach(function (f) {
+      if (mail[f].length >= RECIPIENT_LIMIT) {
+        var F = f.toUpperCase();
+        root.append(warning("宛先が多すぎて全部は表示できません",
+          el("p", null, F + "は" + RECIPIENT_LIMIT + "件までしか表示されません。残りはメールの画面で確認してください。"),
+          "limit|" + f, F + "の残りの宛先も確認しました"));
+      }
+    });
+  }
+
+  function renderMail() {
+    var f = mail.from;
+    $("m-from").textContent = !f ? "" : f.displayName && f.displayName !== f.emailAddress
+      ? f.displayName + " <" + f.emailAddress + ">" : f.emailAddress;
+    $("m-subject").textContent = mail.subject || "件名がありません";
+    $("m-subject").classList.toggle("missing", !mail.subject);
+    $("m-type").textContent = mail.mailType;
+    $("m-body").textContent = !mail.body.trim() ? "本文がありません"
+      : mail.body.trim() + (mail.bodyCut ? "\n\n(長いため、続きはメールの画面で確認してください)" : "");
+  }
+
+  function remainingOf(keys) { return keys.filter(function (k) { return !isChecked(k); }).length; }
+
+  function updateCounts() {
+    document.querySelectorAll("#pane .count").forEach(function (c) {
+      var keys = JSON.parse(c.dataset.keys), left = remainingOf(keys);
+      c.textContent = !keys.length ? "" : left ? "未確認 " + left + "件" : keys.length + "件 確認済み";
+      c.classList.toggle("todo", left > 0);
+    });
+    var total = remainingOf(pending);
+    var none = mail && !(mail.to.length + mail.cc.length + mail.bcc.length);
+    $("send").disabled = sending || !mail || total > 0 || none;
+    $("remaining").textContent = !mail ? "メールを読み込んでいます" : sending ? "送信しています" :
+      none ? "宛先がありません。キャンセルして宛先を入力してください。" :
+      total ? "あと" + total + "件チェックすると送信できます。" : "すべて確認しました。";
+  }
+
+  function render() {
+    pending = [];
+    defaults = {};
+    renderWarnings();
+    renderRecipients();
+    renderAttachments();
+    renderMail();
+    updateCounts();
+  }
+
+  function show(view) {
+    $("view-check").hidden = view !== "check";
+    $("view-settings").hidden = view !== "settings";
+  }
+
+  function onParentMessage(arg) {
+    var msg = JSON.parse(arg.message);
+    if (msg.type === "mail") {
+      mail = msg;
+      sending = false;
+      $("open-settings").disabled = false;
+      $("notice").hidden = !msg.changed;
+      $("notice").textContent = msg.changed
+        ? "確認中にメールが変更されました(" + msg.changed.join("、") + ")。内容を見て、もう一度「送信する」を押してください。" : "";
+      render();
+    } else if (msg.type === "saved" && saving) {
+      var s = saving;
+      saving = null;
+      mail.ownDomains = msg.domains;
+      if (msg.ok) s.resolve(); else s.reject();
+    }
+  }
+
+  $("send").addEventListener("click", function () {
+    sending = true;
+    updateCounts();
+    tell({ type: "send" });
+  });
+  $("cancel").addEventListener("click", function () { tell({ type: "cancel" }); });
+  $("open-settings").addEventListener("click", function () {
+    SendCheckSettings($("settings"), mail.commonDomains, mail.ownDomains, function (domains) {
+      return new Promise(function (resolve, reject) {
+        saving = { resolve: resolve, reject: reject };
+        tell({ type: "saveDomains", domains: domains });
+      });
+    });
+    show("settings");
+  });
+  $("close-settings").addEventListener("click", function () { show("check"); render(); });
+
+  updateCounts();
+  Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived, onParentMessage, function () {
+    tell({ type: "ready" });
+  });
+});
+</script>
+</body>
+</html>

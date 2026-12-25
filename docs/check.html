@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>送信前チェック</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script src="core.js"></script>
+<script src="settings-view.js"></script>
+<script src="check.js"></script>
+</head>
+<body>
+<!-- PANE -->
+<div id="pane">
+  <section id="view-check">
+    <header class="bar">
+      <h1>送信前チェック</h1>
+      <button type="button" class="link" id="open-settings" disabled>設定</button>
+    </header>
+    <main>
+      <p id="notice" class="notice" role="status" hidden></p>
+      <div class="cols">
+        <div class="col">
+          <div id="warnings"></div>
+          <div id="recipients"></div>
+          <section id="attachments"></section>
+        </div>
+        <section class="col mail">
+          <h2>メール情報</h2>
+          <dl>
+            <dt>差出人</dt><dd id="m-from"></dd>
+            <dt>件名</dt><dd id="m-subject"></dd>
+            <dt>種別</dt><dd id="m-type"></dd>
+          </dl>
+          <h3>本文</h3>
+          <div id="m-body" class="body" tabindex="0" role="region" aria-label="メール本文"></div>
+        </section>
+      </div>
+    </main>
+    <footer class="actions">
+      <p id="remaining" role="status"></p>
+      <button type="button" id="cancel">キャンセル</button>
+      <button type="button" id="send" class="primary" disabled>送信する</button>
+    </footer>
+  </section>
+  <section id="view-settings" hidden>
+    <header class="bar">
+      <h1>設定</h1>
+      <button type="button" class="link" id="close-settings">チェック画面に戻る</button>
+    </header>
+    <main id="settings"></main>
+  </section>
+</div>
+<!-- /PANE -->
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>送信前チェックの導入</title>
+<style>
+body { font: 16px/1.8 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1c2733; max-width: 720px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 26px; line-height: 1.4; } h2 { font-size: 19px; margin-top: 40px; }
+code { background: #f3f5f7; padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+label { display: block; } input { font: inherit; padding: 7px 10px; border: 1px solid #8a96a3; border-radius: 5px; width: 100%; max-width: 380px; box-sizing: border-box; }
+button { font: inherit; font-weight: bold; background: #14548c; color: #fff; border: 0; border-radius: 5px; padding: 9px 20px; margin-top: 12px; cursor: pointer; }
+button:disabled { background: #e3e7eb; color: #5d6873; cursor: not-allowed; }
+.error { color: #8a3b00; font-weight: bold; }
+li { margin: 6px 0; }
+pre { background: #f3f5f7; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 14px; }
+</style>
+<script src="manifest-template.js"></script>
+</head>
+<body>
+<h1>送信前チェックの導入</h1>
+<p>新しいOutlook for Windows と Outlook on the web で動きます。メールの内容は職員のOutlookの中だけで確認し、配信場所などへは送りません。</p>
+
+<h2>1. 登録用ファイルを作る</h2>
+<p>このページを配信場所(<code id="base"></code>)で開いた状態で、ボタンを押してください。</p>
+<p id="err" class="error" hidden>https:// で始まる配信場所に置いてから開いてください。このままでは登録用ファイルを作れません。</p>
+<label for="provider">提供者名(Outlookの登録画面に表示されます)</label>
+<input id="provider" value="情報担当">
+<div><button id="make" type="button">manifest.xml をダウンロード</button></div>
+
+<h2>2. 自分のOutlookで試す</h2>
+<ol>
+<li><a href="https://aka.ms/olksideload">aka.ms/olksideload</a> を開きます。Outlook on the web に「Outlook 用アドイン」の画面が出ます。</li>
+<li>「個人用アドイン」の一番下の「カスタム アドイン」で、「カスタム アドインの追加」から「ファイルから追加」を選び、manifest.xml を指定します。</li>
+<li>新しいOutlookを開き直し、自分宛てのメールで試します。</li>
+</ol>
+<p>「カスタム アドインの追加」が出ないときは、組織の設定で個人の追加が止められています。手順3で、管理者に試用者だけへ配布してもらってください。</p>
+
+<h2>3. 職員に配布する(Exchange Onlineの管理者)</h2>
+<p>送信時に直接画面を出す方式のため、PowerShellで登録します。<a href="https://learn.microsoft.com/powershell/exchange/connect-to-exchange-online-powershell">Exchange Online PowerShell</a> に接続して実行してください。</p>
+<pre>$Data = [System.IO.File]::ReadAllBytes("C:\保存した場所\manifest.xml")
+New-App -OrganizationApp -FileData $Data -DefaultStateForUser Enabled -ProvidedTo SpecificUsers -UserList "試用者のメールアドレス"</pre>
+<p>問題がなければ、対象を全員に広げます。</p>
+<pre>Get-App -OrganizationApp | Where-Object DisplayName -eq "送信前チェック" |
+  ForEach-Object { Set-App $_.AppId -OrganizationApp -ProvidedTo Everyone }</pre>
+
+<h2>4. 確認中の編集を防ぐ(任意・管理者)</h2>
+<p>チェック画面が出ている間のメールの編集と、アドインが動かないままの送信を防ぐには、対象者のメールボックス ポリシーで <code>OnSendAddinsEnabled</code> を有効にします。手順は<a href="https://learn.microsoft.com/office/dev/add-ins/outlook/outlook-on-send-addins">Microsoftの資料</a>にあります。有効にしなくても、確認中に内容が変わったときは送信せずに再確認を求めます。</p>
+
+<h2>5. 全員共通のドメインを決める(任意)</h2>
+<p>配信場所の <code>config.js</code> にある <code>commonDomains</code> に書くと、全職員の画面で最初からチェックが付きます。添付忘れの警告に使う言葉も同じファイルで変えられます。</p>
+
+<h2>知っておくこと</h2>
+<ul>
+<li>配信場所につながらないときは、メールを送れなくなることがあります。</li>
+<li>返信などを一覧の横で書いているときは、送信を押すとメールが別ウィンドウに分かれてからチェック画面が出ます。Outlookの決まった動きです。</li>
+<li>チェック画面を開いたまま5分たつと時間切れになります。そのときは、もう一度「送信」を押してください。</li>
+<li>classic Outlook では何もせずに送信を通します。OutlookOkanをそのまま使えます。</li>
+<li>スマートフォンのOutlookと会議の招待は対象外です。</li>
+</ul>
+<script>
+(function () {
+  var base = new URL("./", location.href).href.replace(/\/$/, "");
+  document.getElementById("base").textContent = base;
+  var ok = location.protocol === "https:";
+  document.getElementById("err").hidden = ok;
+  document.getElementById("make").disabled = !ok;
+  document.getElementById("make").addEventListener("click", function () {
+    var name = document.getElementById("provider").value.trim() || "情報担当";
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([buildManifest(base, name)], { type: "application/xml" }));
+    a.download = "manifest.xml";
+    a.click();
+  });
+})();
+</script>
+</body>
+</html>

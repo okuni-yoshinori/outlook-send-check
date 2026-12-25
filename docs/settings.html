@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>送信前チェックの設定</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="settings-view.js"></script>
+</head>
+<body>
+<div id="pane"><main id="settings"></main></div>
+<script>
+Office.onReady(function () {
+  var KEY = "registeredDomains", store = Office.context.roamingSettings, core = SendCheckCore;
+  var own = store.get(KEY);
+  SendCheckSettings(document.getElementById("settings"),
+    core.parseDomains((SEND_CHECK_CONFIG.commonDomains || []).join("\n")).ok,
+    Array.isArray(own) ? own : [],
+    function (list) {
+      var before = store.get(KEY);
+      store.set(KEY, list);
+      return core.call(store, "saveAsync").catch(function (e) { store.set(KEY, before); throw e; });
+    });
+});
+</script>
+</body>
+</html>

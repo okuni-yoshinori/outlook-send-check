@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>送信前チェック 体験版</title>
+<meta name="claude:search" content="新しいOutlook向け「送信前チェック」アドインの体験版。架空のメール作成画面で送信を押すと、宛先・添付ファイル・本文を確認する画面が開き、すべてチェックすると送信できる。実際のメールは送られない。Outlook add-in demo, send confirmation, email misdelivery prevention.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #dfe8f0; color: #1c2733; font: 15px/1.6 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+#intro { background: #0e3f6b; color: #fff; padding: 14px 20px; }
+#intro h1 { font-size: 20px; margin: 0; line-height: 1.3; }
+#intro p { margin: 4px 0 0; font-size: 14px; }
+#window { max-width: 1160px; margin: 20px auto; background: #fff; border-radius: 8px; box-shadow: 0 6px 24px #0e3f6b33; display: flex; position: relative; overflow: hidden; height: calc(100vh - 130px); min-height: 560px; }
+#compose { flex: 1; min-width: 0; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+#compose .send { align-self: flex-start; font: inherit; font-weight: bold; background: #0f6cbd; color: #fff; border: 0; border-radius: 4px; padding: 8px 22px; cursor: pointer; min-height: 44px; }
+.field { display: flex; gap: 10px; align-items: baseline; border-bottom: 1px solid #d5dbe1; padding: 5px 0; }
+.field label { width: 3.5em; flex: none; color: #55616e; }
+.field input[type=text] { flex: 1; min-width: 0; border: 0; font: inherit; font-size: 16px; color: inherit; background: none; padding: 4px; }
+.files { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+.files label { width: auto; color: inherit; display: flex; gap: 6px; align-items: center; min-height: 32px; }
+#compose textarea { flex: 1; min-height: 220px; border: 0; resize: none; font: inherit; font-size: 16px; color: inherit; background: none; padding: 8px 4px; }
+#compose :focus-visible, #sent :focus-visible { outline: 3px solid #f2a93b; outline-offset: 1px; }
+#modal[hidden], #sent[hidden] { display: none; }
+#modal .frame { width: min(860px, 100%); height: 94%; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 40px #0006; }
+#modal, #sent { position: absolute; inset: 0; background: #0006; display: grid; place-items: center; padding: 16px; z-index: 5; }
+.box { background: #fff; border-radius: 8px; padding: 20px; max-width: 440px; box-shadow: 0 10px 40px #0005; }
+.box h2 { margin: 0 0 8px; font-size: 17px; }
+.box p { margin: 0 0 16px; }
+.box .btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.box button { font: inherit; padding: 8px 16px; min-height: 44px; border-radius: 4px; border: 1px solid #8a96a3; background: #fff; color: inherit; cursor: pointer; }
+.box button.main { background: #0f6cbd; border-color: #0f6cbd; color: #fff; font-weight: bold; }
+@media (max-width: 760px) { #window { margin: 0; border-radius: 0; height: calc(100vh - 110px); } #modal { padding: 8px; } #modal .frame { height: 100%; } }
+</style>
+<style>/*PANE_CSS*/</style>
+</head>
+<body>
+<header id="intro">
+  <h1>送信前チェック 体験版</h1>
+  <p>左上の「送信」を押すと、チェック画面が直接開きます。メールと宛先は見本で、送信はされません。文面や添付は自由に変えられます。</p>
+</header>
+<div id="window">
+  <div id="compose">
+    <button type="button" class="send" id="outlook-send">送信</button>
+    <div class="field"><label for="f-to">宛先</label><input type="text" id="f-to" value="佐藤 花子 <sato@town.example.lg.jp>; 青空建設 担当 <info@aozora.example.com>"></div>
+    <div class="field"><label for="f-cc">CC</label><input type="text" id="f-cc" value="鈴木 一郎 <suzuki@town.example.lg.jp>"></div>
+    <div class="field"><label for="f-bcc">BCC</label><input type="text" id="f-bcc" value=""></div>
+    <div class="field"><label for="f-subject">件名</label><input type="text" id="f-subject" value="道路補修工事の打合せ資料について"></div>
+    <div class="field"><label>添付</label><div class="files">
+      <label><input type="checkbox" class="f-att" id="f-att1" value="打合せ資料.pdf" data-size="482133">打合せ資料.pdf</label>
+      <label><input type="checkbox" class="f-att" id="f-att2" value="住民名簿.xlsx" data-size="91822">住民名簿.xlsx</label>
+    </div></div>
+    <textarea id="f-body" aria-label="本文">青空建設 ご担当者様
+
+お世話になっております。町役場 建設課の田中です。
+来週の打合せ資料を添付しますので、ご確認をお願いします。
+
+----
+町役場 建設課 田中 太郎</textarea>
+  </div>
+  <div id="modal" hidden role="dialog" aria-modal="true" aria-label="送信前チェック"><div class="frame" id="frame"></div></div>
+  <div id="sent" hidden><div class="box"><h2>送信されました(体験版)</h2><p>実際のメールは送っていません。</p><div class="btns"><button type="button" class="main" id="again">もう一度試す</button></div></div></div>
+</div>
+<template id="check-page"><!--PANE_HTML--></template>
+<script>
+/* Outlookの動きを模したもの。自動テストでも同じものを使う。 */
+var Demo = (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var roaming = { registeredDomains: ["town.example.lg.jp"] }, results = [], notes = [];
+  var failBody = false, failOpen = 0, failSave = false, delay = 0, startCheck, childHandler, dialogHandlers;
+  function ok(v) { return { status: "succeeded", value: v }; }
+  function ng(m) { return { status: "failed", error: { message: m } }; }
+  function reply(cb, r) { setTimeout(function () { cb && cb(r); }, delay); }
+  function getter(fn) { return function () { reply(arguments[arguments.length - 1], ok(fn())); }; }
+  function parse(id) {
+    return $(id).value.split(";").map(function (s) { return s.trim(); }).filter(Boolean).map(function (s) {
+      var m = s.match(/^(.*?)<([^>]+)>$/);
+      return m ? { displayName: m[1].trim(), emailAddress: m[2].trim(), recipientType: "other" } : { displayName: s, emailAddress: s, recipientType: "other" };
+    });
+  }
+  function send() {
+    window.onItemSend({ completed: function (o) {
+      results.push(o.allowEvent);
+      if (o.allowEvent) $("sent").hidden = false;
+    } });
+  }
+  var item = {
+    from: { getAsync: getter(function () { return { displayName: "田中 太郎", emailAddress: "tanaka@town.example.lg.jp" }; }) },
+    to: { getAsync: getter(function () { return parse("f-to"); }) },
+    cc: { getAsync: getter(function () { return parse("f-cc"); }) },
+    bcc: { getAsync: getter(function () { return parse("f-bcc"); }) },
+    subject: { getAsync: getter(function () { return $("f-subject").value; }) },
+    body: {
+      getAsync: function (t, cb) { reply(cb, failBody ? ng("body") : ok($("f-body").value)); },
+      getTypeAsync: getter(function () { return "html"; })
+    },
+    getAttachmentsAsync: getter(function () {
+      return Array.from(document.querySelectorAll(".f-att:checked")).map(function (c) { return { id: c.id, name: c.value, size: +c.dataset.size, isInline: false, attachmentType: "file" }; })
+        .concat([{ id: "sig", name: "logo.png", size: 10, isInline: true, attachmentType: "file" }]);
+    }),
+    getComposeTypeAsync: getter(function () { return { composeType: "newMail" }; }),
+    itemType: "message",
+    notificationMessages: { replaceAsync: function (k, v, cb) { notes.push(v.message); reply(cb, ok()); } }
+  };
+  window.Office = {
+    AsyncResultStatus: { Succeeded: "succeeded", Failed: "failed" },
+    EventType: { DialogMessageReceived: "m", DialogEventReceived: "e", DialogParentMessageReceived: "p" },
+    PlatformType: { PC: "PC", OfficeOnline: "OfficeOnline" },
+    MailboxEnums: { ItemType: { Message: "message" } },
+    onReady: function (f) { startCheck = f; },
+    context: {
+      platform: "OfficeOnline",
+      mailbox: { item: item, diagnostics: { hostName: "newOutlookWindows" } },
+      roamingSettings: { get: function (k) { return roaming[k]; }, set: function (k, v) { roaming[k] = v; }, saveAsync: function (cb) { reply(cb, failSave ? ng("save") : ok()); } },
+      ui: {
+        displayDialogAsync: function (url, opt, cb) {
+          if (failOpen > 0) { failOpen--; reply(cb, ng("open")); return; }
+          var on = {};
+          dialogHandlers = on;
+          $("frame").replaceChildren($("check-page").content.cloneNode(true));
+          $("modal").hidden = false;
+          reply(cb, ok({
+            addEventHandler: function (type, f) { on[type] = f; if (type === "e") startCheck(); },
+            messageChild: function (m) { setTimeout(function () { childHandler({ message: m }); }, delay); },
+            close: function () { $("modal").hidden = true; $("outlook-send").focus(); }
+          }));
+        },
+        messageParent: function (m) { setTimeout(function () { dialogHandlers.m({ message: m }); }, delay); },
+        addHandlerAsync: function (type, f, cb) { childHandler = f; reply(cb, ok()); }
+      }
+    }
+  };
+  document.addEventListener("DOMContentLoaded", function () {
+    $("outlook-send").onclick = send;
+    $("again").onclick = function () { $("sent").hidden = true; };
+  });
+  return {
+    results: results, notes: notes, item: item,
+    failBody: function (b) { failBody = b; }, failOpen: function (n) { failOpen = n; }, failSave: function (b) { failSave = b; },
+    closeByX: function () { $("modal").hidden = true; dialogHandlers.e({ error: 12006 }); }
+  };
+})();
+</script>
+<script>/*CONFIG_JS*/</script>
+<script>/*CORE_JS*/</script>
+<script>/*COMMANDS_JS*/</script>
+<script>/*SETTINGS_JS*/</script>
+<script>/*CHECK_JS*/</script>
+</body>
+</html>
