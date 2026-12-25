@@ -18,7 +18,7 @@
   <Version>${version || "1.2.0.0"}</Version>
   <ProviderName>${esc(provider)}</ProviderName>
   <DefaultLocale>ja-JP</DefaultLocale>
-  <DisplayName DefaultValue="送信前チェック"/>
+  <DisplayName DefaultValue="Outlook M-Ama（誤送信防止）"/>
   <Description DefaultValue="送信を押したときに、宛先・添付ファイル・本文を確認する画面を表示します。"/>
   <IconUrl DefaultValue="${u}/assets/icon-64.png"/>
   <HighResolutionIconUrl DefaultValue="${u}/assets/icon-128.png"/>
@@ -125,11 +125,11 @@
           <bt:Url id="Settings.Url" DefaultValue="${u}/settings.html${q}"/>
         </bt:Urls>
         <bt:ShortStrings>
-          <bt:String id="Group.Label" DefaultValue="送信前チェック"/>
-          <bt:String id="Pane.Label" DefaultValue="送信前チェックの設定"/>
+          <bt:String id="Group.Label" DefaultValue="M-Ama"/>
+          <bt:String id="Pane.Label" DefaultValue="M-Amaの設定"/>
         </bt:ShortStrings>
         <bt:LongStrings>
-          <bt:String id="Pane.Tooltip" DefaultValue="送信前チェックで、最初からチェックを付けるドメインを設定します。"/>
+          <bt:String id="Pane.Tooltip" DefaultValue="M-Amaのチェック画面で、最初からチェックを付けるドメインを設定します。"/>
         </bt:LongStrings>
       </Resources>
     </VersionOverrides>

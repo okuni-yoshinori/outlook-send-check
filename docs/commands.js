@@ -116,6 +116,6 @@ function onItemSend(event) {
     });
   }
 
-  if (!core || !config) { finish(false, "送信前チェックを読み込めず、送信を止めました。もう一度「送信」を押してください。"); return; }
+  if (!core || !config) { finish(false, "M-Amaを読み込めず、送信を止めました。もう一度「送信」を押してください。"); return; }
   open(true);
 }
